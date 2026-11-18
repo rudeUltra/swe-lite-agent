@@ -1,0 +1,13 @@
+diff --git a/pager/paginate.py b/pager/paginate.py
+index 4a8d1f0..7ac0a71 100644
+--- a/pager/paginate.py
++++ b/pager/paginate.py
+@@ -26,7 +26,7 @@ def total_pages(n_items: int, per_page: int) -> int:
+     """Number of pages needed for n_items. An empty collection still has one page."""
+     if per_page <= 0:
+         raise ValueError("per_page must be positive")
+-    return max(1, n_items // per_page)
++    return max(1, -(-n_items // per_page))  # ceiling division
+ 
+ 
+ def paginate(items: Sequence[T], page: int, per_page: int) -> Page[T]:

@@ -1,0 +1,210 @@
+"""The agent loop: ask the model -> run the tool calls it asks for -> repeat.
+
+One implementation, reused later by sub-agents. Stops when the model replies without a
+tool call and ends with DONE, or at max_steps, or when the budget is exceeded.
+"""
+
+import asyncio
+import time
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel, ValidationError
+
+from agent.budget import Budget, BudgetExceeded
+from agent.ctx import Ctx
+from agent.llm import LLMClient, ToolCallRequest
+from agent.prompts import NO_TOOL_CALL_NUDGE, SYSTEM_PROMPT, is_done, render_issue_prompt
+from agent.trajectory import LLMCall, Note, RunEnd, RunStart, ToolCall, TrajectoryWriter
+from env.base import EnvError, Environment
+from tasks.models import Task
+from tools.base import Tool
+
+ExitReason = Literal["done", "max_steps", "budget", "error"]
+
+
+class AgentResult(BaseModel):
+    instance_id: str
+    patch: str
+    exit_reason: ExitReason
+    error: str | None = None
+    steps: int
+    cost_usd: float
+    input_tokens: int
+    output_tokens: int
+    wall_time_s: float
+    trajectory_path: str
+
+
+@dataclass
+class _ToolOutcome:
+    output: str
+    is_error: bool
+    latency_s: float
+
+
+async def run_agent(
+    task: Task,
+    env: Environment,
+    llm: LLMClient,
+    tools: list[Tool],
+    *,
+    budget: Budget,
+    max_steps: int,
+    trajectory_path: Path,
+    run_info: dict[str, Any] | None = None,
+) -> AgentResult:
+    started = time.monotonic()
+    ctx = Ctx(budget=budget, env=env)
+    by_name = {t.name: t for t in tools}
+    schemas = [t.schema() for t in tools]
+    messages: list[dict[str, Any]] = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": render_issue_prompt(task)},
+    ]
+
+    steps = input_tokens = output_tokens = 0
+    cost = 0.0
+    exit_reason: ExitReason = "max_steps"
+    error: str | None = None
+
+    with TrajectoryWriter(trajectory_path) as traj:
+        traj.write(
+            RunStart(
+                instance_id=task.instance_id,
+                model=llm.model,
+                started_at=datetime.now(UTC).isoformat(),
+                run_info=run_info or {},
+                tools=schemas,
+                messages=list(messages),
+            )
+        )
+        try:
+            while steps < max_steps:
+                steps += 1
+                t0 = time.monotonic()
+                resp = await llm.complete(messages, schemas)
+                input_tokens += resp.input_tokens
+                output_tokens += resp.output_tokens
+                cost += resp.cost_usd
+                traj.write(
+                    LLMCall(
+                        step=steps,
+                        message=resp.message,
+                        input_tokens=resp.input_tokens,
+                        output_tokens=resp.output_tokens,
+                        cost_usd=resp.cost_usd,
+                        total_cost_usd=cost,
+                        latency_s=round(time.monotonic() - t0, 3),
+                        finish_reason=resp.finish_reason,
+                        attempts=resp.attempts,
+                    )
+                )
+                messages.append(resp.message)
+                budget.charge(resp.cost_usd)  # after logging, so the costly call is recorded
+
+                if not resp.tool_calls:
+                    if is_done(resp.content):
+                        exit_reason = "done"
+                        break
+                    nudge = {"role": "user", "content": NO_TOOL_CALL_NUDGE}
+                    messages.append(nudge)
+                    traj.write(Note(step=steps, text="no tool call and no DONE", message=nudge))
+                    continue
+
+                outcomes = await _run_tool_calls(resp.tool_calls, by_name, ctx)
+                for call, outcome in zip(resp.tool_calls, outcomes, strict=True):
+                    traj.write(
+                        ToolCall(
+                            step=steps,
+                            call_id=call.id,
+                            tool=call.name,
+                            arguments=call.arguments,
+                            output=outcome.output,
+                            is_error=outcome.is_error,
+                            latency_s=outcome.latency_s,
+                        )
+                    )
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": call.id,
+                            "name": call.name,
+                            "content": outcome.output,
+                        }
+                    )
+        except BudgetExceeded as e:
+            exit_reason, error = "budget", str(e)
+        except EnvError as e:
+            exit_reason, error = "error", f"EnvError: {e}"
+        except Exception as e:  # LLM API failures etc.: recorded, never silently retried
+            exit_reason, error = "error", f"{type(e).__name__}: {e}"
+
+        patch = ""
+        try:
+            patch = await asyncio.to_thread(env.diff)
+        except Exception as e:
+            exit_reason = "error"
+            error = f"{error}; " if error else ""
+            error += f"diff failed: {type(e).__name__}: {e}"
+
+        wall_time_s = round(time.monotonic() - started, 3)
+        traj.write(
+            RunEnd(
+                exit_reason=exit_reason,
+                error=error,
+                steps=steps,
+                cost_usd=cost,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                wall_time_s=wall_time_s,
+                patch=patch,
+            )
+        )
+
+    return AgentResult(
+        instance_id=task.instance_id,
+        patch=patch,
+        exit_reason=exit_reason,
+        error=error,
+        steps=steps,
+        cost_usd=cost,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        wall_time_s=wall_time_s,
+        trajectory_path=str(trajectory_path),
+    )
+
+
+async def _run_tool_calls(
+    calls: list[ToolCallRequest], by_name: dict[str, Tool], ctx: Ctx
+) -> list[_ToolOutcome]:
+    """Read-only tools may run concurrently; anything that can write runs in order."""
+    if all(c.name in by_name and by_name[c.name].read_only for c in calls):
+        return list(await asyncio.gather(*(_run_tool_call(c, by_name, ctx) for c in calls)))
+    return [await _run_tool_call(c, by_name, ctx) for c in calls]
+
+
+async def _run_tool_call(call: ToolCallRequest, by_name: dict[str, Tool], ctx: Ctx) -> _ToolOutcome:
+    t0 = time.monotonic()
+
+    def outcome(output: str, is_error: bool) -> _ToolOutcome:
+        return _ToolOutcome(output, is_error, round(time.monotonic() - t0, 3))
+
+    tool = by_name.get(call.name)
+    if tool is None:
+        return outcome(f"ERROR: unknown tool {call.name!r}; available: {', '.join(by_name)}", True)
+    try:
+        args = tool.params.model_validate_json(call.arguments or "{}")
+    except ValidationError as e:
+        problems = "; ".join(f"{'.'.join(map(str, d['loc']))}: {d['msg']}" for d in e.errors())
+        return outcome(f"ERROR: invalid arguments for {call.name}: {problems}", True)
+    try:
+        output = await tool.fn(args, ctx)
+    except (BudgetExceeded, EnvError):
+        raise
+    except Exception as e:
+        return outcome(f"ERROR: {type(e).__name__}: {e}", True)
+    return outcome(output, output.startswith("ERROR"))

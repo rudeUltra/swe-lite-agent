@@ -1,0 +1,16 @@
+instance_id = "dummy__paginate_last_page"
+repo = "dummy/pager"
+image = "swe-lite-dummy:paginate_last_page"
+base_commit = "3be7aa11ba66bb2621229c822f77d5381db0ed4e"
+fail_to_pass = [
+    "tests/test_partial_page.py::test_total_pages_rounds_up",
+    "tests/test_partial_page.py::test_last_partial_page",
+    "tests/test_partial_page.py::test_has_next_on_partial_pages",
+]
+pass_to_pass = [
+    "tests/test_paginate.py::test_first_page",
+    "tests/test_paginate.py::test_exact_multiple",
+    "tests/test_paginate.py::test_empty_has_one_page",
+    "tests/test_paginate.py::test_out_of_range",
+    "tests/test_paginate.py::test_invalid_per_page",
+]

@@ -1,0 +1,18 @@
+diff --git a/cachelib/ttl.py b/cachelib/ttl.py
+index 2b7e9ba..b4cd1e1 100644
+--- a/cachelib/ttl.py
++++ b/cachelib/ttl.py
+@@ -19,12 +19,7 @@ class TTLCache:
+         self._data: dict[Hashable, tuple[Any, float]] = {}  # key -> (value, expires_at)
+ 
+     def set(self, key: Hashable, value: Any) -> None:
+-        if key in self._data:
+-            # keep the original expiry so hot keys are still refreshed periodically
+-            _, expires_at = self._data[key]
+-            self._data[key] = (value, expires_at)
+-        else:
+-            self._data[key] = (value, self._clock() + self._ttl)
++        self._data[key] = (value, self._clock() + self._ttl)
+ 
+     def get(self, key: Hashable, default: Any = None) -> Any:
+         entry = self._data.get(key)

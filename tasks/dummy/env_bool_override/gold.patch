@@ -1,0 +1,29 @@
+diff --git a/settings/coerce.py b/settings/coerce.py
+index 26bb52e..be244a1 100644
+--- a/settings/coerce.py
++++ b/settings/coerce.py
+@@ -2,11 +2,23 @@
+ 
+ from typing import Any
+ 
++_TRUE = frozenset({"1", "true", "yes", "on"})
++_FALSE = frozenset({"0", "false", "no", "off"})
++
++
++def _to_bool(raw: str) -> bool:
++    value = raw.strip().lower()
++    if value in _TRUE:
++        return True
++    if value in _FALSE:
++        return False
++    raise ValueError(f"cannot interpret {raw!r} as a boolean")
++
+ 
+ def coerce(raw: str, target: type) -> Any:
+     """Convert `raw` to `target` (bool, int, float, list or str)."""
+     if target is bool:
+-        return bool(raw)
++        return _to_bool(raw)
+     if target is int:
+         return int(raw)
+     if target is float:

@@ -1,0 +1,53 @@
+[project]
+name = "swe-lite-agent"
+version = "0.1.0"
+description = "A minimal, well-measured coding agent evaluated on SWE-bench."
+readme = "README.md"
+authors = [
+    { name = "Rudhra Deep Biswas", email = "rudra21ultra@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2",
+    "litellm",
+    "docker",
+    "swebench",
+    "typer",
+    "pyyaml>=6.0.3",
+]
+
+[dependency-groups]
+dev = [
+    "ruff",
+    "pyright",
+    "pytest",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# Flat layout: several top-level packages at the repo root (see CLAUDE.md "Repo layout").
+module-root = ""
+module-name = ["agent", "tools", "env", "tasks", "runner", "grading", "analysis"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+# tasks/dummy/ holds fixture repos (planted bugs) that run inside task containers.
+extend-exclude = ["results", "logs", "*.md", "tasks/dummy"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+venvPath = "."
+venv = ".venv"
+exclude = ["results", "logs", ".venv", "tasks/dummy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["docker: needs a Docker daemon and the dummy images (scripts/build_dummy_images.py)"]

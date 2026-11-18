@@ -1,0 +1,18 @@
+instance_id = "dummy__inventory_negative_stock"
+repo = "dummy/inventory"
+image = "swe-lite-dummy:inventory_negative_stock"
+base_commit = "324bda328879a242a7691994ee34ab9450ac7787"
+fail_to_pass = [
+    "tests/test_insufficient_stock.py::test_remove_more_than_available_raises",
+    "tests/test_insufficient_stock.py::test_error_details",
+    "tests/test_insufficient_stock.py::test_fulfill_is_all_or_nothing",
+]
+pass_to_pass = [
+    "tests/test_store.py::test_add_and_quantity",
+    "tests/test_store.py::test_add_rejects_non_positive",
+    "tests/test_store.py::test_remove_reduces_stock",
+    "tests/test_store.py::test_remove_exact_amount",
+    "tests/test_store.py::test_remove_unknown_sku",
+    "tests/test_orders.py::test_fulfill_happy_path",
+    "tests/test_orders.py::test_fulfill_unknown_sku",
+]

@@ -1,0 +1,17 @@
+instance_id = "dummy__slugify_punctuation"
+repo = "dummy/textkit"
+image = "swe-lite-dummy:slugify_punctuation"
+base_commit = "6bd630805cbc630c2dd10554e212bfd639955f19"
+fail_to_pass = [
+    "tests/test_slug_punctuation.py::test_punctuation_removed",
+    "tests/test_slug_punctuation.py::test_separator_runs_collapse",
+    "tests/test_slug_punctuation.py::test_leading_trailing_punctuation",
+]
+pass_to_pass = [
+    "tests/test_slug.py::test_basic",
+    "tests/test_slug.py::test_custom_separator",
+    "tests/test_slug.py::test_extra_whitespace",
+    "tests/test_slug.py::test_digits_kept",
+    "tests/test_case.py::test_title_case",
+    "tests/test_case.py::test_title_case_small_words",
+]

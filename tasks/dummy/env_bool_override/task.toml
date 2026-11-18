@@ -1,0 +1,18 @@
+instance_id = "dummy__env_bool_override"
+repo = "dummy/settings"
+image = "swe-lite-dummy:env_bool_override"
+base_commit = "f424daabf7b06d65f3d91b93a7eb14799ab9c087"
+fail_to_pass = [
+    "tests/test_bool_override.py::test_false_values",
+    "tests/test_bool_override.py::test_invalid_bool_rejected",
+]
+pass_to_pass = [
+    "tests/test_bool_override.py::test_true_values",
+    "tests/test_loader.py::test_no_override_keeps_default",
+    "tests/test_loader.py::test_int_override",
+    "tests/test_loader.py::test_float_override",
+    "tests/test_loader.py::test_str_override",
+    "tests/test_loader.py::test_list_override",
+    "tests/test_loader.py::test_bool_true_override",
+    "tests/test_loader.py::test_unprefixed_env_ignored",
+]

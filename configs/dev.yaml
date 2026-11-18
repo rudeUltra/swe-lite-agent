@@ -1,0 +1,13 @@
+name: dev
+model: gemini/gemini-3.5-flash-lite
+api_key_env: LLM_API_KEY
+dataset: dummy
+trials: 1
+max_steps: 30
+max_cost_usd: 0.50
+tools: [bash]
+requests_per_minute: 12   # Gemini free tier allows 15/min for this model; stay under it
+orchestration: single
+retrieval: none
+concurrency: 1
+seed_note: "local dev: bash-only agent on the dummy tasks"

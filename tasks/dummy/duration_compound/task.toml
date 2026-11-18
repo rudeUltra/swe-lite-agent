@@ -1,0 +1,18 @@
+instance_id = "dummy__duration_compound"
+repo = "dummy/durations"
+image = "swe-lite-dummy:duration_compound"
+base_commit = "2b8213b19d1db79f9faa70c08f4d3c0893bc1a11"
+fail_to_pass = [
+    "tests/test_compound.py::test_compound_durations",
+    "tests/test_compound.py::test_compound_with_decimal",
+]
+pass_to_pass = [
+    "tests/test_compound.py::test_units_out_of_order_rejected",
+    "tests/test_compound.py::test_repeated_unit_rejected",
+    "tests/test_parse.py::test_bare_number_is_seconds",
+    "tests/test_parse.py::test_single_units",
+    "tests/test_parse.py::test_decimal_value",
+    "tests/test_parse.py::test_whitespace_and_case",
+    "tests/test_parse.py::test_invalid_inputs",
+    "tests/test_format.py::test_format_duration",
+]

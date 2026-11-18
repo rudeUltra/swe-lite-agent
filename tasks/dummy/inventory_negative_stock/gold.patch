@@ -1,0 +1,43 @@
+diff --git a/inventory/orders.py b/inventory/orders.py
+index 3f07dd5..c9531e6 100644
+--- a/inventory/orders.py
++++ b/inventory/orders.py
+@@ -2,10 +2,17 @@
+ 
+ from collections.abc import Mapping
+ 
++from inventory.errors import InsufficientStock, UnknownSKU
+ from inventory.store import Inventory
+ 
+ 
+ def fulfill(inventory: Inventory, order: Mapping[str, int]) -> None:
+-    """Remove every line of `order` (sku -> qty) from `inventory`."""
++    """Remove every line of `order` (sku -> qty) from `inventory`, all or nothing."""
++    for sku, qty in order.items():
++        if sku not in inventory:
++            raise UnknownSKU(sku)
++        available = inventory.quantity(sku)
++        if qty > available:
++            raise InsufficientStock(sku, qty, available)
+     for sku, qty in order.items():
+         inventory.remove(sku, qty)
+diff --git a/inventory/store.py b/inventory/store.py
+index 014604f..9c4be89 100644
+--- a/inventory/store.py
++++ b/inventory/store.py
+@@ -1,6 +1,6 @@
+ """In-memory stock levels per SKU."""
+ 
+-from inventory.errors import UnknownSKU
++from inventory.errors import InsufficientStock, UnknownSKU
+ 
+ 
+ class Inventory:
+@@ -23,4 +23,7 @@ class Inventory:
+             raise ValueError("qty must be positive")
+         if sku not in self._stock:
+             raise UnknownSKU(sku)
++        available = self._stock[sku]
++        if qty > available:
++            raise InsufficientStock(sku, qty, available)
+         self._stock[sku] -= qty

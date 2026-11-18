@@ -1,0 +1,16 @@
+instance_id = "dummy__ttl_cache_overwrite"
+repo = "dummy/cachelib"
+image = "swe-lite-dummy:ttl_cache_overwrite"
+base_commit = "adcd3b35bd83e05fc2b7f0adc5cf919b246c8c63"
+fail_to_pass = [
+    "tests/test_overwrite_ttl.py::test_overwrite_resets_ttl",
+    "tests/test_overwrite_ttl.py::test_overwritten_value_expires_after_new_ttl",
+]
+pass_to_pass = [
+    "tests/test_ttl.py::test_get_before_expiry",
+    "tests/test_ttl.py::test_get_after_expiry",
+    "tests/test_ttl.py::test_missing_key_default",
+    "tests/test_ttl.py::test_overwrite_updates_value",
+    "tests/test_ttl.py::test_len_ignores_expired",
+    "tests/test_ttl.py::test_invalid_ttl",
+]

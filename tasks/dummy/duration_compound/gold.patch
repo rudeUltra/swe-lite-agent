@@ -1,0 +1,46 @@
+diff --git a/durations/parse.py b/durations/parse.py
+index 6e43c44..9e2adb9 100644
+--- a/durations/parse.py
++++ b/durations/parse.py
+@@ -1,16 +1,34 @@
+-"""Parse human-friendly durations such as '90', '5m' or '1.5h' into seconds."""
++"""Parse human-friendly durations such as '90', '5m', '1.5h' or '1h30m' into seconds."""
+ 
+ import re
+ 
+ from durations.units import UNITS
+ 
+-_PATTERN = re.compile(r"^(\d+(?:\.\d+)?)([dhms]?)$")
++_NUMBER = re.compile(r"\d+(?:\.\d+)?")
++_COMPONENT = re.compile(r"(\d+(?:\.\d+)?)([dhms])")
+ 
+ 
+ def parse_duration(text: str) -> float:
+-    """Return the duration in seconds. A bare number means seconds."""
+-    match = _PATTERN.match(text.strip().lower())
+-    if not match:
++    """Return the duration in seconds.
++
++    A bare number means seconds. Otherwise the text is one or more <number><unit>
++    parts, units going from largest to smallest, each unit at most once.
++    """
++    s = text.strip().lower()
++    if _NUMBER.fullmatch(s):
++        return float(s)
++
++    total = 0.0
++    pos = 0
++    previous_size = float("inf")
++    for match in _COMPONENT.finditer(s):
++        size = UNITS[match.group(2)]
++        if match.start() != pos or size >= previous_size:
++            raise ValueError(f"invalid duration: {text!r}")
++        total += float(match.group(1)) * size
++        previous_size = size
++        pos = match.end()
++
++    if pos == 0 or pos != len(s):
+         raise ValueError(f"invalid duration: {text!r}")
+-    value, unit = match.groups()
+-    return float(value) * UNITS[unit or "s"]
++    return total
