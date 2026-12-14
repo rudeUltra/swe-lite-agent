@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from agent.budget import Budget
+from agent.llm import LLMUnavailable
 from agent.loop import AgentResult, run_agent
 from agent.prompts import NO_TOOL_CALL_NUDGE
 from agent.trajectory import read_trajectory
@@ -146,14 +147,29 @@ def test_env_error_ends_run_as_error(tmp_path: Path) -> None:
     result, _, _, traj = _run(tmp_path, [reply(calls=[("bash", {"command": "ls"})])], env=env)
     assert result.exit_reason == "error"
     assert result.error is not None and "EnvError" in result.error
+    assert result.infra_error  # sandbox died: the runner will retry this
     assert traj[-1]["type"] == "run_end"
 
 
-def test_llm_exception_ends_run_as_error(tmp_path: Path) -> None:
+def test_llm_unavailable_is_an_infra_error(tmp_path: Path) -> None:
+    script = [reply(calls=[("bash", {"command": "ls"})]), LLMUnavailable("503 after 6 tries")]
+    result, _, _, _ = _run(tmp_path, script)
+    assert result.exit_reason == "error"
+    assert result.infra_error
+    assert result.steps == 2
+
+
+def test_other_llm_exception_is_not_an_infra_error(tmp_path: Path) -> None:
     result, _, _, traj = _run(tmp_path, [])  # FakeLLM raises: script exhausted
     assert result.exit_reason == "error"
     assert result.error is not None and "script exhausted" in result.error
+    assert not result.infra_error  # e.g. context too long: counts against the run
     assert traj[-1]["exit_reason"] == "error"
+
+
+def test_successful_run_is_not_an_infra_error(tmp_path: Path) -> None:
+    result, _, _, _ = _run(tmp_path, [reply("DONE")])
+    assert not result.infra_error
 
 
 def test_custom_timeout_is_passed_to_sandbox(tmp_path: Path) -> None:

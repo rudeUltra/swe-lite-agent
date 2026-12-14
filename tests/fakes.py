@@ -41,7 +41,7 @@ def reply(
 class FakeLLM:
     model = "fake/scripted"
 
-    def __init__(self, script: list[LLMResponse]) -> None:
+    def __init__(self, script: list[LLMResponse | Exception]) -> None:
         self._script = list(script)
         self.seen: list[list[dict[str, Any]]] = []  # messages sent on each call
 
@@ -51,7 +51,10 @@ class FakeLLM:
         self.seen.append([dict(m) for m in messages])
         if not self._script:
             raise AssertionError("FakeLLM script exhausted")
-        return self._script.pop(0)
+        item = self._script.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
 
 
 class FakeEnv:

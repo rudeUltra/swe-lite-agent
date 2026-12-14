@@ -15,7 +15,7 @@ from pydantic import BaseModel, ValidationError
 
 from agent.budget import Budget, BudgetExceeded
 from agent.ctx import Ctx
-from agent.llm import LLMClient, ToolCallRequest
+from agent.llm import LLMClient, LLMUnavailable, ToolCallRequest
 from agent.prompts import NO_TOOL_CALL_NUDGE, SYSTEM_PROMPT, is_done, render_issue_prompt
 from agent.trajectory import LLMCall, Note, RunEnd, RunStart, ToolCall, TrajectoryWriter
 from env.base import EnvError, Environment
@@ -36,6 +36,9 @@ class AgentResult(BaseModel):
     output_tokens: int
     wall_time_s: float
     trajectory_path: str
+    # True when the run was cut short by infrastructure (sandbox died, LLM API unavailable
+    # after retries) rather than by the agent. The batch runner retries these.
+    infra_error: bool = False
 
 
 @dataclass
@@ -69,6 +72,7 @@ async def run_agent(
     cost = 0.0
     exit_reason: ExitReason = "max_steps"
     error: str | None = None
+    infra_error = False
 
     with TrajectoryWriter(trajectory_path) as traj:
         traj.write(
@@ -137,16 +141,16 @@ async def run_agent(
                     )
         except BudgetExceeded as e:
             exit_reason, error = "budget", str(e)
-        except EnvError as e:
-            exit_reason, error = "error", f"EnvError: {e}"
-        except Exception as e:  # LLM API failures etc.: recorded, never silently retried
+        except (EnvError, LLMUnavailable) as e:  # infrastructure, not the agent
+            exit_reason, error, infra_error = "error", f"{type(e).__name__}: {e}", True
+        except Exception as e:  # e.g. bad request / context too long: counts against the run
             exit_reason, error = "error", f"{type(e).__name__}: {e}"
 
         patch = ""
         try:
             patch = await asyncio.to_thread(env.diff)
         except Exception as e:
-            exit_reason = "error"
+            exit_reason, infra_error = "error", True
             error = f"{error}; " if error else ""
             error += f"diff failed: {type(e).__name__}: {e}"
 
@@ -175,6 +179,7 @@ async def run_agent(
         output_tokens=output_tokens,
         wall_time_s=wall_time_s,
         trajectory_path=str(trajectory_path),
+        infra_error=infra_error,
     )
 
 

@@ -29,6 +29,10 @@ _RETRY_DELAY = re.compile(r'"retryDelay":\s*"(\d+(?:\.\d+)?)s"')  # Gemini's 429
 MAX_BACKOFF_S = 90.0
 
 
+class LLMUnavailable(Exception):
+    """The provider kept failing with transient errors after all retries (infrastructure)."""
+
+
 class ToolCallRequest(BaseModel):
     id: str
     name: str
@@ -149,7 +153,9 @@ class LiteLLMClient:
                 break
             except RETRYABLE_ERRORS as e:
                 if attempt >= self._retries:
-                    raise
+                    raise LLMUnavailable(
+                        f"{self.model} failed {attempt + 1} times: {type(e).__name__}: {e}"
+                    ) from e
                 await asyncio.sleep(retry_delay_s(e, attempt))
                 attempt += 1
 
