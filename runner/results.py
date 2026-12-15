@@ -64,6 +64,7 @@ class GradeRow(BaseModel):
     empty_patch: bool = False
     fail_to_pass: dict[str, bool] = {}
     pass_to_pass: dict[str, bool] = {}
+    errors: list[str] = []  # "code doesn't load" lines from the test run (SyntaxError, ...)
 
     @property
     def key(self) -> JobKey:

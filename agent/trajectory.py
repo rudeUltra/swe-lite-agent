@@ -93,3 +93,15 @@ class TrajectoryWriter:
 
 def read_trajectory(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+
+
+def describe_tool_call(name: str, arguments: str) -> str:
+    """Human-readable one-liner for a tool call (`$ cmd` for bash) used by the viewers."""
+    try:
+        args = json.loads(arguments or "{}")
+    except json.JSONDecodeError:
+        return f"{name}(<invalid JSON> {arguments!r})"
+    if name == "bash" and isinstance(args, dict) and "command" in args:
+        timeout = f"   [timeout={args['timeout']}]" if args.get("timeout") else ""
+        return f"$ {args['command']}{timeout}"
+    return f"{name}({json.dumps(args)})"

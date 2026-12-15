@@ -20,7 +20,7 @@ from typing import Annotated
 import typer
 
 from agent.config import load_config
-from analysis.summary import render_markdown, summarize
+from analysis.report import build_report
 from grading.batch_grade import grade_run
 from runner.batch import run_batch
 from runner.results import GRADES_FILE, GradeRow, ResultRow, ensure_run_config, load_rows
@@ -100,14 +100,14 @@ def main(
         if not graded:
             typer.echo("nothing to grade")
 
-    all_rows = load_rows(run_dir)
-    if not all_rows:
+    if not load_rows(run_dir):
         typer.echo("no results yet")
         return
-    report = render_markdown(summarize(all_rows))
-    (run_dir / "report.md").write_text(report)
+    # Phase 3: summary + failure tags + HTML viewer (rebuildable: scripts/analyze_run.py)
+    report = build_report(run_dir, {t.instance_id: t for t in load_tasks(cfg.dataset)})
     typer.secho(f"\n== REPORT  {run_dir / 'report.md'}\n", bold=True)
-    typer.echo(report)
+    typer.echo(report.markdown)
+    typer.secho(f"viewer: {report.index_html}", bold=True)
 
 
 if __name__ == "__main__":

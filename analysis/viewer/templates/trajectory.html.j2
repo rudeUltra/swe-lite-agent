@@ -1,0 +1,89 @@
+{% extends "base.html.j2" %}
+{% block title %}{{ row.instance_id }} · t{{ row.trial }}{% endblock %}
+{% macro diff(patch) %}
+<pre class="diff">{% for kind, line in diff_lines(patch) %}<span class="{{ kind }}">{{ line }}</span>
+{% endfor %}</pre>
+{% endmacro %}
+{% block body %}
+<style>
+.diff span { display: block; }
+.diff .add { background: var(--add-bg); }
+.diff .del { background: var(--del-bg); }
+.diff .hunk { color: var(--hunk); }
+.diff .meta { color: var(--muted); }
+.step { border-left: 3px solid var(--border); padding: 2px 0 2px 14px; margin: 18px 0; }
+.step-meta { font-size: 0.8rem; color: var(--muted); }
+.assistant { white-space: pre-wrap; margin: 6px 0; }
+.cmd { border-left: 3px solid var(--accent); }
+.out-error { border-left: 3px solid var(--bad); }
+.note { color: var(--warn); font-size: 0.9rem; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 800px) { .two { grid-template-columns: 1fr; } }
+</style>
+
+<p><a href="../index.html">← run {{ row.run_id }}</a></p>
+<h1><code>{{ row.instance_id }}</code> · trial {{ row.trial }}</h1>
+<p>
+  {% if row.failure_category == "env_error" %}<span class="badge warn">lost to infrastructure</span>
+  {% elif row.resolved %}<span class="badge ok">resolved</span>
+  {% elif row.resolved is none %}<span class="badge warn">not graded</span>
+  {% else %}<span class="badge bad">not resolved</span>{% endif %}
+  {% if tag %}<span class="badge bad">{{ tag.category }}</span>{% if tag.overridden %} <span class="badge warn">manual</span>{% endif %}{% endif %}
+  <span class="muted">· exit {{ row.exit_reason }} · {{ row.steps }} steps · ${{ "%.4f"|format(row.cost_usd) }} ·
+    {{ row.input_tokens }}+{{ row.output_tokens }} tokens · {{ "%.0f"|format(row.wall_time_s) }}s
+    {% if row.infra_attempts > 1 %}· {{ row.infra_attempts }} infra attempts{% endif %}</span>
+</p>
+{% if tag %}
+<div class="panel"><strong>Why it's tagged <code>{{ tag.category }}</code>:</strong> {{ tag.reason }}
+  {% if tag.note %}<br><strong>Note:</strong> {{ tag.note }}{% endif %}
+  <br><span class="muted">{{ descriptions[tag.category] }} · touched: {{ tag.files_touched|join(", ") or "nothing" }} · real fix touched: {{ tag.gold_files|join(", ") or "?" }}</span>
+</div>
+{% endif %}
+{% if row.error %}<pre class="out-error">{{ row.error }}</pre>{% endif %}
+
+<h2>Issue</h2>
+<pre>{{ view.issue }}</pre>
+<details><summary>system prompt</summary><pre>{{ view.system_prompt }}</pre></details>
+
+<h2>Steps</h2>
+{% for st in view.steps %}
+<div class="step">
+  <div class="step-meta">step {{ st.n }} · {{ st.input_tokens }} in / {{ st.output_tokens }} out ·
+    ${{ "%.5f"|format(st.cost_usd) }} · {{ "%.1f"|format(st.latency_s) }}s{% if st.attempts > 1 %} · {{ st.attempts }} API attempts{% endif %}</div>
+  {% if st.text %}<div class="assistant">{{ st.text }}</div>{% endif %}
+  {% for c in st.calls %}
+    <pre class="cmd">{{ c.command }}</pre>
+    {% if c.collapsed %}
+      <details><summary>output ({{ c.output.count("\n") + 1 }} lines{{ ", error" if c.is_error }})</summary>
+        <pre class="{{ 'out-error' if c.is_error }}">{{ c.output }}</pre></details>
+    {% else %}
+      <pre class="{{ 'out-error' if c.is_error }}">{{ c.output }}</pre>
+    {% endif %}
+  {% endfor %}
+  {% if st.note %}<div class="note">⚠ {{ st.note }} — the model was nudged to continue or say DONE</div>{% endif %}
+</div>
+{% endfor %}
+
+<h2>Patch</h2>
+<div class="two">
+  <div><h3 style="font-size:0.95rem">agent's patch</h3>{% if patch %}{{ diff(patch) }}{% else %}<p class="muted">(empty)</p>{% endif %}</div>
+  <div><h3 style="font-size:0.95rem">reference fix (analysis only)</h3>{% if gold_patch %}{{ diff(gold_patch) }}{% else %}<p class="muted">(none)</p>{% endif %}</div>
+</div>
+
+{% if grade %}
+<h2>Hidden tests</h2>
+<div class="panel scroll"><table>
+  <tr><th>test</th><th>kind</th><th>result</th></tr>
+  {% for name, ok in grade.fail_to_pass.items() %}
+  <tr><td><code>{{ name }}</code></td><td>fail_to_pass</td><td>{{ "✅" if ok else "❌" }}</td></tr>
+  {% endfor %}
+  {% for name, ok in grade.pass_to_pass.items() %}
+  <tr><td><code>{{ name }}</code></td><td>pass_to_pass</td><td>{{ "✅" if ok else "❌" }}</td></tr>
+  {% endfor %}
+</table>
+{% if grade.empty_patch %}<p class="muted">Empty patch: graded as failed without running tests.</p>{% endif %}
+{% if not grade.patch_applied and not grade.empty_patch %}<p class="muted">The patch did not apply.</p>{% endif %}
+{% for e in grade.errors %}<pre class="out-error">{{ e }}</pre>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

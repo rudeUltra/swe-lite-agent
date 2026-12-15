@@ -5,6 +5,7 @@ the agent. Dummy/fresh tasks use the custom grader; SWE-bench uses the official 
 (Milestone 3b).
 """
 
+import re
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -25,6 +26,23 @@ GradeFn = Callable[[Task, str], GradeResult]
 OnGrade = Callable[[GradeRow, int, int], None]
 
 CUSTOM_GRADED_SOURCES = frozenset({"dummy", "fresh"})
+
+# Errors meaning "the patched code doesn't even load" (vs. code that runs but is wrong).
+BROKEN_CODE = re.compile(
+    r"\b(SyntaxError|IndentationError|TabError|ImportError|ModuleNotFoundError)\b"
+)
+
+
+def broken_code_errors(log: str, limit: int = 5) -> list[str]:
+    """Distinct log lines showing the patched code failed to load, for failure analysis."""
+    found: list[str] = []
+    for line in log.splitlines():
+        line = line.strip()
+        if BROKEN_CODE.search(line) and line[:200] not in found:
+            found.append(line[:200])
+            if len(found) == limit:
+                break
+    return found
 
 
 def grade_one(row: ResultRow, task: Task, grade_fn: GradeFn) -> GradeRow:
@@ -47,6 +65,7 @@ def grade_one(row: ResultRow, task: Task, grade_fn: GradeFn) -> GradeRow:
         patch_applied=result.patch_applied,
         fail_to_pass=result.fail_to_pass,
         pass_to_pass=result.pass_to_pass,
+        errors=broken_code_errors(result.log),
     )
 
 

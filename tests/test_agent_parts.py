@@ -55,6 +55,14 @@ def test_prompts_contain_issue_but_no_hidden_test_data() -> None:
             assert node.rsplit("::", 1)[-1] not in prompt
         for path in task.hidden_test_files:
             assert path not in prompt
+        assert task.gold_patch  # loaded for analysis ...
+        assert "diff --git" not in prompt  # ... but never shown
+        for line in task.gold_patch.splitlines():
+            added = line[1:].strip()
+            is_code = line.startswith("+") and not line.startswith("+++") and len(added) > 12
+            # the issue may quote examples itself; anything else from the fix must not appear
+            if is_code and added not in task.problem_statement:
+                assert added not in prompt
 
 
 # --- bash tool --------------------------------------------------------------------------

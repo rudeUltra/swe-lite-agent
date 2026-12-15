@@ -1,0 +1,81 @@
+{% extends "base.html.j2" %}
+{% block title %}{{ s.run_id }}{% endblock %}
+{% block body %}
+<style>
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.metric .v { font-size: 1.4rem; font-weight: 650; }
+.metric .k { color: var(--muted); font-size: 0.85rem; }
+.bars td { border: none; padding: 4px 8px; }
+.bar { height: 14px; background: var(--bar); border-radius: 3px; min-width: 2px; }
+.bar.zero { background: var(--border); }
+.cell a, .cell span { display: inline-block; min-width: 2.2em; }
+.cat { font-size: 0.75rem; color: var(--muted); }
+</style>
+
+<h1>Run <code>{{ s.run_id }}</code></h1>
+<p class="muted">config <code>{{ s.config }}</code> · model <code>{{ s.model }}</code> ·
+  {{ s.n_tasks }} tasks × {{ s.n_trials }} trials ({{ s.n_jobs }} task-trials)</p>
+
+<div class="metrics">
+  <div class="panel metric"><div class="v">{{ "%.1f"|format(100 * s.resolve_rate_mean) }}% <span class="muted" style="font-size:1rem">± {{ "%.1f"|format(100 * s.resolve_rate_std) }}</span></div>
+    <div class="k">resolve rate (per trial: {% for r in s.per_trial_resolve_rate %}{{ "%.0f"|format(100 * r) }}%{% if not loop.last %}, {% endif %}{% endfor %})</div></div>
+  <div class="panel metric"><div class="v">{{ s.tasks_solved_every_trial }} / {{ s.n_tasks }}</div>
+    <div class="k">tasks solved in every trial ({{ s.tasks_solved_some_trials }} some, {{ s.tasks_never_solved }} never)</div></div>
+  <div class="panel metric"><div class="v">${{ "%.4f"|format(s.cost_per_job_mean) }}</div>
+    <div class="k">cost per task-trial (total ${{ "%.3f"|format(s.total_cost_usd) }})</div></div>
+  <div class="panel metric"><div class="v">{{ "%.1f"|format(s.steps_mean) }}</div>
+    <div class="k">steps per task-trial ({{ "%.0f"|format(s.wall_time_mean_s) }}s each)</div></div>
+</div>
+<p class="muted">exit reasons: {% for k, v in s.exit_reasons.items() %}{{ k }} {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}
+  · excluded (infrastructure): {{ s.n_excluded }} · not graded: {{ s.n_ungraded }}</p>
+
+<h2>Failure breakdown</h2>
+<div class="panel">
+{% if total %}
+  <p>{{ total }} scored failure{{ "s" if total != 1 }} · biggest category:
+     <strong>{{ biggest }}</strong> ({{ counts[biggest] }}/{{ total }}) — {{ descriptions[biggest] }}</p>
+  <div class="scroll"><table class="bars">
+  {% for c in categories %}
+    <tr><td style="width:150px"><code>{{ c }}</code></td>
+        <td style="width:40px; text-align:right">{{ counts[c] }}</td>
+        <td><div class="bar{{ ' zero' if not counts[c] }}" style="width: {{ (100 * counts[c] / max_count)|round(1) }}%"></div></td>
+        <td class="muted" style="font-size:0.85rem">{{ descriptions[c] }}</td></tr>
+  {% endfor %}
+  </table></div>
+  {% if n_overridden %}<p class="muted">{{ n_overridden }} tag(s) set by hand in overrides.yaml; the rules disagreed on {{ n_rule_wrong }}.</p>{% endif %}
+{% else %}
+  <p>No scored failures.</p>
+{% endif %}
+</div>
+
+<h2>Tasks × trials</h2>
+<div class="panel scroll"><table>
+  <tr><th>task</th>{% for t in range(s.n_trials) %}<th>t{{ t }}</th>{% endfor %}</tr>
+  {% for instance_id, cells in matrix %}
+  <tr><td><code>{{ instance_id }}</code></td>
+    {% for c in cells %}
+    <td class="cell">
+      {% set mark = {"resolved": "✅", "failed": "❌", "excluded": "⚠️", "ungraded": "…", "missing": "·"}[c.status] %}
+      {% if c.href %}<a href="{{ c.href }}">{{ mark }}</a>{% else %}<span>{{ mark }}</span>{% endif %}
+      {% if c.category %}<div class="cat">{{ c.category }}</div>{% endif %}
+    </td>
+    {% endfor %}
+  </tr>
+  {% endfor %}
+</table>
+<p class="muted" style="font-size:0.85rem">✅ resolved · ❌ failed · ⚠️ lost to infrastructure (excluded) · … not graded · · not run. Click a cell for its trajectory.</p>
+</div>
+
+{% if tags %}
+<h2>Failures</h2>
+<div class="panel scroll"><table>
+  <tr><th>task</th><th>trial</th><th>category</th><th>why</th></tr>
+  {% for t in tags %}
+  <tr><td><a href="t/{{ page_name(t.instance_id, t.trial) }}"><code>{{ t.instance_id }}</code></a></td>
+      <td>{{ t.trial }}</td>
+      <td><code>{{ t.category }}</code>{% if t.overridden %} <span class="badge warn">manual</span>{% endif %}</td>
+      <td>{{ t.note if t.overridden and t.note else t.reason }}</td></tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}

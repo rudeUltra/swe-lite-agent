@@ -15,7 +15,8 @@ class Task(BaseModel):
     image: str  # docker image; repo checked out at base_commit in /testbed
     source: TaskSource
 
-    # --- grading only: never put any of these in a prompt -------------------
+    # --- grading/analysis only: never put any of these in a prompt -----------
+    gold_patch: str = ""  # the reference fix; used only to analyse failures after a run
     fail_to_pass: list[str]  # pytest node ids the fix must make pass
     pass_to_pass: list[str]  # pytest node ids that must keep passing
     # repo-relative path -> content, copied into the container at grading time

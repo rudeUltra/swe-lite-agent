@@ -57,6 +57,7 @@ def load_dummy_task(task_dir: Path) -> Task:
         problem_statement=(task_dir / "issue.md").read_text(),
         image=spec.image,
         source="dummy",
+        gold_patch=load_gold_patch(task_dir),
         fail_to_pass=spec.fail_to_pass,
         pass_to_pass=spec.pass_to_pass,
         hidden_test_files=_read_tree(task_dir / "hidden_tests"),

@@ -4,13 +4,12 @@ uv run python scripts/show_trajectory.py results/<run_id>/<instance_id>/0.jsonl
 uv run python scripts/show_trajectory.py <path> --full     # system prompt + full outputs
 """
 
-import json
 from pathlib import Path
 from typing import Annotated, Any
 
 import typer
 
-from agent.trajectory import read_trajectory
+from agent.trajectory import describe_tool_call, read_trajectory
 
 
 def _indent(text: str, max_lines: int | None, prefix: str = "    ") -> str:
@@ -27,14 +26,7 @@ def _indent(text: str, max_lines: int | None, prefix: str = "    ") -> str:
 
 def _describe_call(call: dict[str, Any]) -> str:
     fn = call.get("function", {})
-    try:
-        args = json.loads(fn.get("arguments") or "{}")
-    except json.JSONDecodeError:
-        return f"{fn.get('name')}(<invalid JSON> {fn.get('arguments')!r})"
-    if fn.get("name") == "bash" and isinstance(args, dict) and "command" in args:
-        timeout = f"   [timeout={args['timeout']}]" if args.get("timeout") else ""
-        return f"$ {args['command']}{timeout}"
-    return f"{fn.get('name')}({json.dumps(args)})"
+    return describe_tool_call(fn.get("name", "?"), fn.get("arguments") or "{}")
 
 
 def main(
