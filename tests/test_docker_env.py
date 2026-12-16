@@ -174,3 +174,62 @@ def test_gold_fix_via_exec_round_trips(client: docker.DockerClient, task_dir: Pa
         patch = env.diff()
     assert sorted(_changed_files(patch)) == sorted(_changed_files(gold))
     assert grade(task, patch, client=client).resolved
+
+
+# --- Milestone 5: write_file and the new tools in a real sandbox -------------------------
+
+
+def test_write_file_creates_nested_and_preserves_mode(env: DockerEnvironment) -> None:
+    env.write_file("pkg/new/deep.py", "x = 1\n")
+    assert env.read_file("pkg/new/deep.py") == "x = 1\n"
+    env.exec("printf '#!/bin/sh\\necho hi\\n' > run.sh && chmod 755 run.sh && git add run.sh")
+    env.write_file("run.sh", "#!/bin/sh\necho bye\n")
+    assert env.exec("stat -c %a run.sh").stdout.strip() == "755"
+    assert "old mode" not in env.diff()  # content change only, no mode change
+
+
+def _tool(name: str, lint: bool = False):
+    from agent.config import ExperimentConfig
+    from tools.registry import build_tools
+
+    cfg = ExperimentConfig(name="t", model="m", tools=[name] if name != "bash" else ["bash"],
+                           lint_after_edit=lint)  # fmt: skip
+    return build_tools(cfg)[0]
+
+
+def _call(env: DockerEnvironment, tool, **args: object) -> str:
+    import asyncio
+
+    from agent.budget import Budget
+    from agent.ctx import Ctx
+
+    return asyncio.run(tool.fn(tool.params.model_validate(args), Ctx(Budget(1.0), env)))
+
+
+def test_edit_tool_with_lint_in_sandbox(env: DockerEnvironment, task: Task) -> None:
+    edit = _tool("edit_file", lint=True)
+    broken = _call(env, edit, path="pager/paginate.py",
+                   old_str="    return max(1, n_items // per_page)",
+                   new_str="    return max(1, n_items // per_page")  # fmt: skip
+    assert broken.startswith("ERROR: edit not applied"), broken
+    assert env.diff() == ""  # rejected edit left nothing behind
+
+    fixed = _call(env, edit, path="pager/paginate.py",
+                  old_str="    return max(1, n_items // per_page)",
+                  new_str="    return max(1, -(-n_items // per_page))")  # fmt: skip
+    assert fixed.startswith("Edited pager/paginate.py"), fixed
+    assert grade(task, env.diff()).resolved
+
+
+def test_run_tests_tool_in_sandbox(env: DockerEnvironment) -> None:
+    out = _call(env, _tool("run_tests"), tests=["tests/test_paginate.py"])
+    assert out.startswith("exit_code: 0\nsummary: 5 passed"), out
+    env.exec("sed -i 's/return max(1, n_items \\/\\/ per_page)/return 0/' pager/paginate.py")
+    out = _call(env, _tool("run_tests"), keyword="exact_multiple or empty")
+    assert "failed" in out and "first failure:" in out, out
+
+
+def test_find_symbol_tool_in_sandbox(env: DockerEnvironment) -> None:
+    out = _call(env, _tool("find_symbol"), name="total_pages")
+    assert "pager/paginate.py" in out and "def total_pages" in out, out
+    assert "tests/test_paginate.py" in out

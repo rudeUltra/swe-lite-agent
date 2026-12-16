@@ -1,6 +1,7 @@
 """Test doubles: a scripted LLM and an in-memory sandbox. No API calls, no Docker."""
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 from agent.llm import LLMResponse, ToolCallRequest
@@ -65,11 +66,17 @@ class FakeEnv:
         outputs: dict[str, ExecResult] | None = None,
         patch: str = "",
         fail_on: str | None = None,
+        files: dict[str, str] | None = None,
+        patch_after: dict[str, str] | None = None,
+        handler: Callable[[str], ExecResult | None] | None = None,
     ) -> None:
+        self.handler = handler  # consulted first; return None to fall through
         self.outputs = outputs or {}
         self.patch = patch
         self.fail_on = fail_on
         self.commands: list[tuple[str, int]] = []
+        self.files: dict[str, str] = dict(files or {})
+        self.patch_after: dict[str, str] = dict(patch_after or {})  # cmd -> patch it produces
 
     def start(self, task: Task) -> None: ...
 
@@ -77,10 +84,19 @@ class FakeEnv:
         self.commands.append((cmd, timeout))
         if self.fail_on is not None and cmd == self.fail_on:
             raise EnvError("container died")
+        if cmd in self.patch_after:
+            self.patch = self.patch_after[cmd]
+        if self.handler and (result := self.handler(cmd)) is not None:
+            return result
         return self.outputs.get(cmd) or ok(f"ran: {cmd}\n")
 
     def read_file(self, path: str) -> str:
-        return ""
+        if path not in self.files:
+            raise FileNotFoundError(path)
+        return self.files[path]
+
+    def write_file(self, path: str, content: str) -> None:
+        self.files[path] = content
 
     def diff(self) -> str:
         return self.patch

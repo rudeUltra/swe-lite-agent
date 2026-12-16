@@ -15,6 +15,7 @@ class ExperimentConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")  # a typo in a YAML key is an error, not ignored
 
     name: str
+    parent: str | None = None  # the config this one changes ONE thing from (results ladder)
     model: str  # LiteLLM model id, e.g. "gemini/gemini-3.5-flash-lite"
     api_key_env: str = "LLM_API_KEY"  # env var (or .env entry) holding the API key
     dataset: Literal["dummy", "swebench_mini", "swebench_lite", "swebench_verified", "fresh"] = (
@@ -24,6 +25,8 @@ class ExperimentConfig(BaseModel):
     max_steps: int = 30
     max_cost_usd: float = 0.50  # per task-trial
     tools: list[str] = Field(default_factory=lambda: ["bash"])
+    done_guard: bool = False  # refuse DONE while the patch is empty (Milestone 5, exp. 0)
+    lint_after_edit: bool = False  # edit_file rejects edits that break Python syntax
     temperature: float | None = None  # None = provider default
     llm_timeout_s: int = 120
     llm_retries: int = 5  # transient API errors (429/5xx), retried with backoff

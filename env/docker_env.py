@@ -5,8 +5,11 @@ container dies on its own if we forget it), exec() runs each command as a separa
 `docker exec` (stateless, decision 2026-11-15), stop() force-removes the container.
 """
 
+import io
 import shlex
+import tarfile
 import time
+import uuid
 from types import TracebackType
 from typing import Any
 
@@ -106,6 +109,38 @@ class DockerEnvironment:
         if res.truncated:
             raise ValueError(f"{path} is larger than max_file_bytes={self.limits.max_file_bytes}")
         return res.stdout
+
+    def write_file(self, path: str, content: str) -> None:
+        if self._container is None:
+            raise EnvError("sandbox not started")
+        data = content.encode()
+        if len(data) > self.limits.max_file_bytes:
+            raise ValueError(f"content is larger than max_file_bytes={self.limits.max_file_bytes}")
+        # Copy into the container under /tmp, then `cat` over the target: overwriting in place
+        # keeps the target's mode/owner (a fresh copy would show up as a mode change in diffs).
+        staging = f"/tmp/.swe-lite-write-{uuid.uuid4().hex}"
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tar:
+            info = tarfile.TarInfo(staging.lstrip("/"))
+            info.size, info.mode = len(data), 0o644
+            tar.addfile(info, io.BytesIO(data))
+        try:
+            if not self._container.put_archive("/", buf.getvalue()):
+                raise EnvError("put_archive failed")
+        except DockerException as e:
+            raise EnvError(f"cannot copy file into sandbox: {e}") from e
+        target = shlex.quote(path)
+        res = self._run(
+            f'mkdir -p -- "$(dirname -- {target})" && cat -- {staging} > {target}; '
+            f"status=$?; rm -f -- {staging}; exit $status",
+            60,
+            10_000,
+        )
+        if res.exit_code != 0:
+            err = res.stderr.strip()
+            if "Is a directory" in err:
+                raise IsADirectoryError(path)
+            raise OSError(f"cannot write {path}: {err}")
 
     def diff(self) -> str:
         if self._task is None:

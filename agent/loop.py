@@ -2,6 +2,9 @@
 
 One implementation, reused later by sub-agents. Stops when the model replies without a
 tool call and ends with DONE, or at max_steps, or when the budget is exceeded.
+
+done_guard (Milestone 5, experiment 0): DONE with an empty `git diff` is refused with a
+reminder, at most DONE_GUARD_MAX_REJECTIONS times per run.
 """
 
 import asyncio
@@ -16,13 +19,20 @@ from pydantic import BaseModel, ValidationError
 from agent.budget import Budget, BudgetExceeded
 from agent.ctx import Ctx
 from agent.llm import LLMClient, LLMUnavailable, ToolCallRequest
-from agent.prompts import NO_TOOL_CALL_NUDGE, SYSTEM_PROMPT, is_done, render_issue_prompt
+from agent.prompts import (
+    DONE_GUARD_NUDGE,
+    is_done,
+    no_tool_call_nudge,
+    render_issue_prompt,
+    render_system_prompt,
+)
 from agent.trajectory import LLMCall, Note, RunEnd, RunStart, ToolCall, TrajectoryWriter
 from env.base import EnvError, Environment
 from tasks.models import Task
 from tools.base import Tool
 
 ExitReason = Literal["done", "max_steps", "budget", "error"]
+DONE_GUARD_MAX_REJECTIONS = 2  # after this, DONE is accepted even with an empty patch
 
 
 class AgentResult(BaseModel):
@@ -58,15 +68,18 @@ async def run_agent(
     max_steps: int,
     trajectory_path: Path,
     run_info: dict[str, Any] | None = None,
+    done_guard: bool = False,
 ) -> AgentResult:
     started = time.monotonic()
     ctx = Ctx(budget=budget, env=env)
     by_name = {t.name: t for t in tools}
     schemas = [t.schema() for t in tools]
+    tool_names = list(by_name)
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": render_system_prompt(tool_names)},
         {"role": "user", "content": render_issue_prompt(task)},
     ]
+    guard_rejections = 0
 
     steps = input_tokens = output_tokens = 0
     cost = 0.0
@@ -111,9 +124,26 @@ async def run_agent(
 
                 if not resp.tool_calls:
                     if is_done(resp.content):
+                        if (
+                            done_guard
+                            and guard_rejections < DONE_GUARD_MAX_REJECTIONS
+                            and not (await asyncio.to_thread(env.diff)).strip()
+                        ):
+                            guard_rejections += 1
+                            nudge = {"role": "user", "content": DONE_GUARD_NUDGE}
+                            messages.append(nudge)
+                            traj.write(
+                                Note(
+                                    step=steps,
+                                    text=f"done_guard: DONE with an empty patch refused "
+                                    f"({guard_rejections}/{DONE_GUARD_MAX_REJECTIONS})",
+                                    message=nudge,
+                                )
+                            )
+                            continue
                         exit_reason = "done"
                         break
-                    nudge = {"role": "user", "content": NO_TOOL_CALL_NUDGE}
+                    nudge = {"role": "user", "content": no_tool_call_nudge(tool_names)}
                     messages.append(nudge)
                     traj.write(Note(step=steps, text="no tool call and no DONE", message=nudge))
                     continue

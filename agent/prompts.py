@@ -1,5 +1,10 @@
 """Prompts for the single agent. Only the issue text reaches the model: no test names,
-no hidden tests, no gold patch (CLAUDE.md rule 4)."""
+no hidden tests, no gold patch (CLAUDE.md rule 4).
+
+The system prompt is tool-neutral: it names whichever tools the config enables and adds
+bash notes only when bash is one of them. How to use a tool lives in the tool's own
+description, so adding a tool is ONE change (the tool), not a tool + a prompt rewrite.
+"""
 
 import re
 
@@ -8,18 +13,22 @@ from tasks.models import Task
 
 DONE_TOKEN = "DONE"
 
-SYSTEM_PROMPT = f"""\
-You are an autonomous software engineer. Your job is to resolve an issue in a code repository.
-
-## Environment
-- The repository is at {REPO_DIR}. Every command starts in {REPO_DIR}.
-- You have one tool, `bash`. Each call runs in a NEW shell: `cd`, `export` and shell variables
-  do not carry over between calls. Chain commands with `&&`, e.g. `cd src && ls`.
+_BASH_NOTES = """\
+- Each `bash` call runs in a NEW shell: `cd`, `export` and shell variables do not carry over
+  between calls. Chain commands with `&&`, e.g. `cd src && ls`.
 - There is no internet access and no interactive input. Do not start editors (vim, nano),
   pagers, or anything that waits for input.
 - Long outputs are truncated. Prefer targeted commands (`grep -n`, `sed -n '10,40p' file`)
   over printing large files.
+"""
 
+_SYSTEM_TEMPLATE = """\
+You are an autonomous software engineer. Your job is to resolve an issue in a code repository.
+
+## Environment
+- The repository is at {repo}. Every tool works relative to {repo}.
+- Your tools: {tools}. Each tool's description explains how to use it.
+{bash_notes}
 ## How to work
 1. Find the code relevant to the issue.
 2. Reproduce the problem with a small script or command before changing anything.
@@ -31,16 +40,35 @@ You are an autonomous software engineer. Your job is to resolve an issue in a co
 
 ## Finishing
 When the fix is complete, reply WITHOUT calling a tool: give a short summary of what you
-changed, and put {DONE_TOKEN} alone on the last line. Only write {DONE_TOKEN} when you are finished.
+changed, and put {done} alone on the last line. Only write {done} when you are finished.
 """
 
-NO_TOOL_CALL_NUDGE = (
-    "You did not call a tool. If the fix is complete, reply with a short summary and "
-    f"{DONE_TOKEN} alone on the last line. Otherwise, continue working using the bash tool."
+DONE_GUARD_NUDGE = (
+    f"You wrote {DONE_TOKEN}, but no files in the repository have changed (`git diff` is "
+    "empty), so nothing has been fixed yet. Make the change with a tool, check it, and then "
+    f"finish. If you are certain no change is needed, explain why and write {DONE_TOKEN} again."
 )
 
 # Last non-empty line is DONE, tolerating markdown decoration such as **DONE** or `DONE.`
 _DONE_LINE = re.compile(rf"^[\s*_`#>]*{DONE_TOKEN}[\s*_`.!]*$")
+
+
+def render_system_prompt(tool_names: list[str]) -> str:
+    return _SYSTEM_TEMPLATE.format(
+        repo=REPO_DIR,
+        tools=", ".join(f"`{name}`" for name in tool_names),
+        bash_notes=_BASH_NOTES if "bash" in tool_names else "",
+        done=DONE_TOKEN,
+    )
+
+
+def no_tool_call_nudge(tool_names: list[str]) -> str:
+    tools = ", ".join(f"`{name}`" for name in tool_names)
+    return (
+        "You did not call a tool. If the fix is complete, reply with a short summary and "
+        f"{DONE_TOKEN} alone on the last line. Otherwise, continue working using your tools "
+        f"({tools})."
+    )
 
 
 def render_issue_prompt(task: Task) -> str:

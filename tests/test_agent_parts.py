@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, ValidationError
 from agent.budget import Budget, BudgetExceeded
 from agent.config import ExperimentConfig, load_config, read_env_file
 from agent.ctx import Ctx
-from agent.prompts import SYSTEM_PROMPT, is_done, render_issue_prompt
+from agent.prompts import is_done, render_issue_prompt, render_system_prompt
 from tasks.dummy_loader import load_dummy_tasks
 from tests.fakes import FakeEnv, ok
 from tools.base import Tool
@@ -49,7 +49,7 @@ def test_is_done_rejects(text: str | None) -> None:
 
 def test_prompts_contain_issue_but_no_hidden_test_data() -> None:
     for task in load_dummy_tasks():
-        prompt = SYSTEM_PROMPT + render_issue_prompt(task)
+        prompt = render_system_prompt(["bash", "edit_file"]) + render_issue_prompt(task)
         assert task.problem_statement.strip() in prompt
         for node in task.fail_to_pass + task.pass_to_pass:
             assert node.rsplit("::", 1)[-1] not in prompt

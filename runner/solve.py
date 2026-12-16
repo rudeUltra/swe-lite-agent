@@ -45,6 +45,7 @@ async def solve_task(
             max_steps=config.max_steps,
             trajectory_path=trajectory_path,
             run_info={"config": config.model_dump()},
+            done_guard=config.done_guard,
         )
     finally:
         await asyncio.to_thread(env.stop)

@@ -1,0 +1,16 @@
+name: plus_lint
+parent: plus_edit          # ladder: ONE change from this config
+model: gemini/gemini-3.5-flash-lite
+api_key_env: LLM_API_KEY
+dataset: dummy            # SWE-bench Mini in Milestone 3b
+trials: 3
+max_steps: 30
+max_cost_usd: 0.50        # per task-trial
+tools: [bash, edit_file]
+done_guard: true
+lint_after_edit: true
+requests_per_minute: 12   # Gemini free tier is 15/min; shared by all concurrent jobs
+orchestration: single
+retrieval: none
+concurrency: 4
+seed_note: "exp 2: edit_file rejects edits that introduce a Python syntax error"

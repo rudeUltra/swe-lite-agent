@@ -7,7 +7,7 @@ from pathlib import Path
 from agent.budget import Budget
 from agent.llm import LLMUnavailable
 from agent.loop import AgentResult, run_agent
-from agent.prompts import NO_TOOL_CALL_NUDGE
+from agent.prompts import DONE_GUARD_NUDGE, no_tool_call_nudge
 from agent.trajectory import read_trajectory
 from tests.fakes import FakeEnv, FakeLLM, make_task, ok, reply
 from tools.bash import make_bash_tool
@@ -19,6 +19,7 @@ def _run(
     env: FakeEnv | None = None,
     max_steps: int = 10,
     max_cost: float = 1.0,
+    done_guard: bool = False,
 ) -> tuple[AgentResult, FakeLLM, FakeEnv, list[dict]]:
     llm, env = FakeLLM(script), env or FakeEnv(patch="diff --git a/x.py b/x.py\n")
     path = tmp_path / "traj.jsonl"
@@ -31,6 +32,7 @@ def _run(
             budget=Budget(max_cost),
             max_steps=max_steps,
             trajectory_path=path,
+            done_guard=done_guard,
         )
     )
     return result, llm, env, read_trajectory(path)
@@ -85,7 +87,7 @@ def test_reply_without_tool_call_or_done_is_nudged(tmp_path: Path) -> None:
 
     assert result.exit_reason == "done"
     assert result.steps == 2
-    assert llm.seen[1][-1] == {"role": "user", "content": NO_TOOL_CALL_NUDGE}
+    assert llm.seen[1][-1] == {"role": "user", "content": no_tool_call_nudge(["bash"])}
     assert any(e["type"] == "note" for e in traj)
 
 
@@ -177,3 +179,43 @@ def test_custom_timeout_is_passed_to_sandbox(tmp_path: Path) -> None:
     script = [reply(calls=[("bash", {"command": "pytest", "timeout": 300})]), reply("DONE")]
     _, _, env, _ = _run(tmp_path, script, env=env)
     assert env.commands == [("pytest", 300)]
+
+
+# --- done_guard (Milestone 5, experiment 0) ---------------------------------------------
+
+
+def test_done_guard_refuses_done_with_empty_patch(tmp_path: Path) -> None:
+    fix = "sed -i s/a/b/ x.py"
+    env = FakeEnv(patch="", patch_after={fix: "diff --git a/x.py b/x.py\n"})
+    script = [
+        reply("I updated x.py.\nDONE"),  # hallucinated fix: nothing changed yet
+        reply(calls=[("bash", {"command": fix})]),
+        reply("Fixed x.py.\nDONE"),
+    ]
+    result, llm, _, traj = _run(tmp_path, script, env=env, done_guard=True)
+    assert result.exit_reason == "done"
+    assert result.steps == 3
+    assert result.patch.startswith("diff --git")
+    assert llm.seen[1][-1] == {"role": "user", "content": DONE_GUARD_NUDGE}
+    notes = [e["text"] for e in traj if e["type"] == "note"]
+    assert notes == ["done_guard: DONE with an empty patch refused (1/2)"]
+
+
+def test_done_guard_gives_up_after_max_rejections(tmp_path: Path) -> None:
+    script = [reply("DONE"), reply("No change needed.\nDONE"), reply("Still none.\nDONE")]
+    result, _, _, traj = _run(tmp_path, script, env=FakeEnv(patch=""), done_guard=True)
+    assert result.exit_reason == "done"
+    assert result.steps == 3  # refused twice, accepted the third time
+    assert sum(e["type"] == "note" for e in traj) == 2
+
+
+def test_done_guard_off_accepts_empty_done(tmp_path: Path) -> None:
+    result, _, _, _ = _run(tmp_path, [reply("DONE")], env=FakeEnv(patch=""))
+    assert result.exit_reason == "done"
+    assert result.steps == 1
+
+
+def test_done_guard_does_not_interfere_with_real_patches(tmp_path: Path) -> None:
+    result, _, _, traj = _run(tmp_path, [reply("DONE")], done_guard=True)  # patch exists
+    assert result.steps == 1
+    assert not any(e["type"] == "note" for e in traj)

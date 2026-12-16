@@ -56,6 +56,10 @@ class Environment(Protocol):
         """Read a file (relative paths are relative to REPO_DIR)."""
         ...
 
+    def write_file(self, path: str, content: str) -> None:
+        """Create or overwrite a file (relative to REPO_DIR); keeps an existing file's mode."""
+        ...
+
     def diff(self) -> str:
         """All changes since base_commit, new files included, as a git patch."""
         ...

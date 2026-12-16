@@ -96,12 +96,27 @@ def read_trajectory(path: Path) -> list[dict[str, Any]]:
 
 
 def describe_tool_call(name: str, arguments: str) -> str:
-    """Human-readable one-liner for a tool call (`$ cmd` for bash) used by the viewers."""
+    """Human-readable rendering of a tool call, used by the terminal and HTML viewers."""
     try:
         args = json.loads(arguments or "{}")
     except json.JSONDecodeError:
         return f"{name}(<invalid JSON> {arguments!r})"
-    if name == "bash" and isinstance(args, dict) and "command" in args:
+    if not isinstance(args, dict):
+        return f"{name}({json.dumps(args)})"
+    if name == "bash" and "command" in args:
         timeout = f"   [timeout={args['timeout']}]" if args.get("timeout") else ""
         return f"$ {args['command']}{timeout}"
+    if name == "edit_file" and "path" in args:
+        old, new = str(args.get("old_str", "")), str(args.get("new_str", ""))
+        header = f"edit_file {args['path']}" + ("  (create)" if not old else "")
+        removed = [f"- {line}" for line in old.splitlines()]
+        added = [f"+ {line}" for line in new.splitlines()]
+        return "\n".join([header, *removed, *added])
+    if name == "run_tests":
+        selection = " ".join(args.get("tests") or []) or "(all tests)"
+        keyword = f" -k {args['keyword']!r}" if args.get("keyword") else ""
+        return f"run_tests {selection}{keyword}"
+    if name == "find_symbol" and "name" in args:
+        where = f" in {args['path']}" if args.get("path") not in (None, ".") else ""
+        return f"find_symbol {args['name']}{where}"
     return f"{name}({json.dumps(args)})"
