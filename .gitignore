@@ -22,3 +22,6 @@ results/
 logs/
 *.eval.json
 predictions*.jsonl
+
+# User-given fresh tasks (their code stays local)
+tasks/fresh/

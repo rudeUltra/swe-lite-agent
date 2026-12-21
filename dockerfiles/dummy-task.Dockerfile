@@ -1,8 +1,11 @@
-# One image per dummy task: the buggy repo committed at /testbed (same layout as SWE-bench).
-# Build context = the task directory (built by scripts/build_dummy_images.py).
+# One image per task (dummy, or user-given fresh task): the buggy repo committed at /testbed,
+# same layout as SWE-bench. Build context = the task directory (tasks/images.py).
 ARG BASE_IMAGE=swe-lite-dummy-base:latest
 FROM ${BASE_IMAGE}
 COPY repo/ /testbed/
+# User code may declare dependencies. Network is used only at build time; sandboxes run offline.
+RUN if [ -f /testbed/requirements.txt ]; then \
+      pip install --no-cache-dir -r /testbed/requirements.txt; fi
 # Fixed author/committer/date => identical commit hash on every rebuild (stable base_commit).
 RUN git init -q -b main /testbed \
  && git -C /testbed add -A \

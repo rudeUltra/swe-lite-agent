@@ -4,9 +4,7 @@ uv run python scripts/build_dummy_images.py            # build all
 uv run python scripts/build_dummy_images.py --update   # also rewrite base_commit on mismatch
 """
 
-import io
 import re
-import tarfile
 from pathlib import Path
 from typing import Annotated
 
@@ -14,23 +12,7 @@ import docker
 import typer
 
 from tasks.dummy_loader import DUMMY_ROOT, read_spec, task_dirs
-
-DOCKER_DIR = Path(__file__).resolve().parent.parent / "dockerfiles"
-BASE_TAG = "swe-lite-dummy-base:latest"
-SKIP_PARTS = {"__pycache__", ".pytest_cache"}
-
-
-def _build_context(task_dir: Path) -> io.BytesIO:
-    """Tar of the task Dockerfile + repo/ only (hidden tests and gold patch stay out)."""
-    buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w") as tar:
-        tar.add(DOCKER_DIR / "dummy-task.Dockerfile", arcname="Dockerfile")
-        repo = task_dir / "repo"
-        for path in sorted(repo.rglob("*")):
-            if path.is_file() and not SKIP_PARTS.intersection(path.parts):
-                tar.add(path, arcname=f"repo/{path.relative_to(repo).as_posix()}")
-    buf.seek(0)
-    return buf
+from tasks.images import BASE_TAG, build_base_image, build_task_image
 
 
 def _set_base_commit(task_dir: Path, commit: str) -> None:
@@ -48,24 +30,12 @@ def main(
 ) -> None:
     client = docker.from_env()
     typer.echo(f"building {BASE_TAG}")
-    client.images.build(
-        path=str(DOCKER_DIR), dockerfile="dummy-base.Dockerfile", tag=BASE_TAG, rm=True
-    )
+    build_base_image(client)
 
     mismatches = 0
     for task_dir in task_dirs(root):
         spec = read_spec(task_dir)
-        client.images.build(
-            fileobj=_build_context(task_dir),
-            custom_context=True,
-            tag=spec.image,
-            buildargs={"BASE_IMAGE": BASE_TAG},
-            rm=True,
-        )
-        out = client.containers.run(
-            spec.image, ["git", "-C", "/testbed", "rev-parse", "HEAD"], remove=True
-        )
-        commit = out.decode().strip()
+        commit = build_task_image(client, task_dir, spec.image)
 
         if spec.base_commit == commit:
             status = "ok"

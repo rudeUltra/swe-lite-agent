@@ -36,8 +36,8 @@ module-name = ["agent", "tools", "env", "tasks", "runner", "grading", "analysis"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-# tasks/dummy/ holds fixture repos (planted bugs) that run inside task containers.
-extend-exclude = ["results", "logs", "*.md", "tasks/dummy"]
+# tasks/dummy/ and tasks/fresh/ hold task repos (planted or user bugs) that run in containers.
+extend-exclude = ["results", "logs", "*.md", "tasks/dummy", "tasks/fresh"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
@@ -47,7 +47,7 @@ pythonVersion = "3.12"
 typeCheckingMode = "standard"
 venvPath = "."
 venv = ".venv"
-exclude = ["results", "logs", ".venv", "tasks/dummy"]
+exclude = ["results", "logs", ".venv", "tasks/dummy", "tasks/fresh"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

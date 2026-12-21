@@ -45,6 +45,11 @@ def broken_code_errors(log: str, limit: int = 5) -> list[str]:
     return found
 
 
+def is_verifiable(task: Task) -> bool:
+    """A task can be graded only if some test reproduces the bug."""
+    return bool(task.fail_to_pass)
+
+
 def grade_one(row: ResultRow, task: Task, grade_fn: GradeFn) -> GradeRow:
     patch = Path(row.patch_path).read_text()
     if not patch.strip():  # nothing to apply: unresolved without spending a container
@@ -77,12 +82,16 @@ def grade_run(
     concurrency: int = 4,
     on_grade: OnGrade | None = None,
 ) -> list[GradeRow]:
-    """Grade what isn't graded yet. Jobs lost to infrastructure are skipped (not scored)."""
+    """Grade what isn't graded yet. Skipped (left ungraded, so not scored): jobs lost to
+    infrastructure, and unverifiable tasks (a fresh task with no test that fails at base)."""
     graded = load_grades(run_dir)
     todo = [
         row
         for row in load_rows(run_dir)
-        if row.key not in graded and row.failure_category != ENV_ERROR and row.instance_id in tasks
+        if row.key not in graded
+        and row.failure_category != ENV_ERROR
+        and row.instance_id in tasks
+        and is_verifiable(tasks[row.instance_id])
     ]
     out: list[GradeRow] = []
     # grade() blocks on Docker; threads let several grading containers run at once.

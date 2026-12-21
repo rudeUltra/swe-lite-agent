@@ -119,7 +119,7 @@ def render_markdown(s: RunSummary) -> str:
         f"| wall time per task-trial | {s.wall_time_mean_s:.0f}s |",
         f"| exit reasons (scored) | {exits} |",
         f"| excluded: lost to infrastructure | {s.n_excluded} |",
-        f"| not graded yet | {s.n_ungraded} |",
+        f"| not graded (yet, or no test to verify with) | {s.n_ungraded} |",
         "",
         "## Per task",
         "",

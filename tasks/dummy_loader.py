@@ -7,7 +7,9 @@ Layout of one task directory:
       issue.md         problem statement shown to the agent
       repo/            the project at its buggy state (baked into the image at /testbed)
       hidden_tests/    repo-relative test files added only at grading time
-      gold.patch       reference fix, used to validate the task itself
+      gold.patch       reference fix, used to validate the task itself (absent for fresh tasks)
+
+User-given fresh tasks (tasks/fresh/, see tasks/fresh_intake.py) use the same layout.
 """
 
 import tomllib
@@ -15,7 +17,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from tasks.models import Task
+from tasks.models import Task, TaskSource
 
 DUMMY_ROOT = Path(__file__).parent / "dummy"
 
@@ -29,6 +31,7 @@ class DummyTaskSpec(BaseModel):
     base_commit: str = ""  # filled in by scripts/build_dummy_images.py
     fail_to_pass: list[str]
     pass_to_pass: list[str]
+    created_at: str = ""  # fresh tasks: when the user submitted it (ISO 8601, UTC)
 
 
 def task_dirs(root: Path = DUMMY_ROOT) -> list[Path]:
@@ -48,7 +51,7 @@ def _read_tree(root: Path) -> dict[str, str]:
     }
 
 
-def load_dummy_task(task_dir: Path) -> Task:
+def load_dummy_task(task_dir: Path, source: TaskSource = "dummy") -> Task:
     spec = read_spec(task_dir)
     return Task(
         instance_id=spec.instance_id,
@@ -56,11 +59,13 @@ def load_dummy_task(task_dir: Path) -> Task:
         base_commit=spec.base_commit,
         problem_statement=(task_dir / "issue.md").read_text(),
         image=spec.image,
-        source="dummy",
+        source=source,
         gold_patch=load_gold_patch(task_dir),
         fail_to_pass=spec.fail_to_pass,
         pass_to_pass=spec.pass_to_pass,
-        hidden_test_files=_read_tree(task_dir / "hidden_tests"),
+        hidden_test_files=_read_tree(task_dir / "hidden_tests")
+        if (task_dir / "hidden_tests").is_dir()
+        else {},
     )
 
 
@@ -69,4 +74,5 @@ def load_dummy_tasks(root: Path = DUMMY_ROOT) -> list[Task]:
 
 
 def load_gold_patch(task_dir: Path) -> str:
-    return (task_dir / "gold.patch").read_text()
+    path = task_dir / "gold.patch"
+    return path.read_text() if path.is_file() else ""

@@ -1,12 +1,15 @@
 """Load the tasks for a config's `dataset`."""
 
 from tasks.dummy_loader import load_dummy_tasks
+from tasks.fresh_intake import load_fresh_tasks
 from tasks.models import Task
 
 
 def load_tasks(dataset: str) -> list[Task]:
     if dataset == "dummy":
         return load_dummy_tasks()
+    if dataset == "fresh":
+        return load_fresh_tasks()
     raise NotImplementedError(f"dataset {dataset!r}: SWE-bench loading is Milestone 3b")
 
 

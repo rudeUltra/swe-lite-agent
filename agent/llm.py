@@ -16,6 +16,10 @@ import litellm
 from litellm import exceptions as llm_errors
 from pydantic import BaseModel
 
+# LiteLLM prints a "Give Feedback / Get Help" banner on every failed call; our client retries
+# transient errors itself and logs the outcome, so the banner only buries useful output.
+litellm.suppress_debug_info = True
+
 # Transient provider/infra failures: worth waiting and retrying. Anything else (bad request,
 # auth, context too long) fails immediately.
 RETRYABLE_ERRORS: tuple[type[Exception], ...] = (
