@@ -1,0 +1,15 @@
+instance_id = "sibling__session_save_expiry"
+repo = "sibling/sessions"
+image = "swe-lite-sibling:session_save_expiry"
+base_commit = "66cd0d07608dbdc56074b7cd763e727eb95baefe"
+sibling_of = "dummy__ttl_cache_overwrite"
+fail_to_pass = [
+    "tests/test_resave.py::test_save_again_extends_lifetime",
+]
+pass_to_pass = [
+    "tests/test_resave.py::test_resaved_session_still_expires",
+    "tests/test_store.py::test_save_and_load",
+    "tests/test_store.py::test_session_expires",
+    "tests/test_store.py::test_delete",
+    "tests/test_store.py::test_invalid_lifetime",
+]

@@ -1,0 +1,15 @@
+instance_id = "sibling__batch_trailing_items"
+repo = "sibling/batching"
+image = "swe-lite-sibling:batch_trailing_items"
+base_commit = "7980ebe1ed9a28e766f0363ac3f33723b4a9257b"
+sibling_of = "dummy__paginate_last_page"
+fail_to_pass = [
+    "tests/test_trailing_batch.py::test_batch_count_rounds_up",
+    "tests/test_trailing_batch.py::test_trailing_items_kept",
+    "tests/test_trailing_batch.py::test_no_item_is_lost",
+]
+pass_to_pass = [
+    "tests/test_batches.py::test_exact_multiple",
+    "tests/test_batches.py::test_empty_input_has_no_batches",
+    "tests/test_batches.py::test_invalid_size",
+]

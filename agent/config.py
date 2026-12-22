@@ -6,9 +6,20 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from env.base import SandboxLimits
+
+
+class MemoryConfig(BaseModel):
+    """Memory of past solved bugs (Milestone 7): Postgres + pgvector."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    embedding_model: str  # LiteLLM embedding id, e.g. "gemini/gemini-embedding-001"
+    embedding_dim: int = 768  # must match the table's vector(N) column
+    k: int = 3  # memory cards shown in the prompt (retrieval: prompt)
+    db_url_env: str = "MEMORY_DB_URL"  # env var / .env entry; default = docker-compose.yml
 
 
 class ExperimentConfig(BaseModel):
@@ -18,9 +29,9 @@ class ExperimentConfig(BaseModel):
     parent: str | None = None  # the config this one changes ONE thing from (results ladder)
     model: str  # LiteLLM model id, e.g. "gemini/gemini-3.5-flash-lite"
     api_key_env: str = "LLM_API_KEY"  # env var (or .env entry) holding the API key
-    dataset: Literal["dummy", "swebench_mini", "swebench_lite", "swebench_verified", "fresh"] = (
-        "dummy"
-    )
+    dataset: Literal[
+        "dummy", "siblings", "swebench_mini", "swebench_lite", "swebench_verified", "fresh"
+    ] = "dummy"
     trials: int = 1
     max_steps: int = 30
     max_cost_usd: float = 0.50  # per task-trial
@@ -35,9 +46,16 @@ class ExperimentConfig(BaseModel):
     max_tool_output_chars: int = 10_000  # LLM-facing truncation (agent/truncate.py)
     sandbox: SandboxLimits = Field(default_factory=SandboxLimits)
     orchestration: Literal["single", "subagents"] = "single"
-    retrieval: Literal["none", "prompt", "tool"] = "none"
+    retrieval: Literal["none", "prompt", "tool"] = "none"  # memory use (Milestone 7)
+    memory: MemoryConfig | None = None  # needed for retrieval != none and for remembering
     concurrency: int = 4
     seed_note: str = ""
+
+    @model_validator(mode="after")
+    def _retrieval_needs_memory(self) -> "ExperimentConfig":
+        if self.retrieval != "none" and self.memory is None:
+            raise ValueError(f"retrieval: {self.retrieval} needs a `memory:` section")
+        return self
 
 
 def load_config(path: Path) -> ExperimentConfig:
@@ -60,6 +78,11 @@ def read_env_file(path: Path) -> dict[str, str]:
             value = value[1:-1]
         values[key] = value
     return values
+
+
+def resolve_setting(env_var: str, default: str, env_file: Path = Path(".env")) -> str:
+    """Process environment first, then the .env file, then the default."""
+    return os.environ.get(env_var) or read_env_file(env_file).get(env_var) or default
 
 
 def resolve_api_key(env_var: str, env_file: Path = Path(".env")) -> str:

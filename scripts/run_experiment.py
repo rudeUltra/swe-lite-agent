@@ -13,6 +13,7 @@ are kept, and the report is rebuilt from everything on disk.
 """
 
 import asyncio
+import functools
 from datetime import date
 from pathlib import Path
 from typing import Annotated
@@ -23,8 +24,15 @@ from agent.config import load_config
 from analysis.report import build_report
 from grading.batch_grade import grade_run
 from runner.batch import run_batch
-from runner.results import GRADES_FILE, GradeRow, ResultRow, ensure_run_config, load_rows
-from runner.solve import make_llm
+from runner.results import (
+    GRADES_FILE,
+    GradeRow,
+    ResultRow,
+    ensure_run_config,
+    load_rows,
+    memory_cutoff,
+)
+from runner.solve import make_llm, solve_task
 from tasks.loader import load_tasks, select_tasks
 
 
@@ -73,6 +81,17 @@ def main(
             f"concurrency {cfg.concurrency}, {cfg.model}",
             bold=True,
         )
+        solve_fn = solve_task
+        if cfg.retrieval != "none":
+            from rag.memory import open_memory
+
+            cutoff = memory_cutoff(run_dir)
+            memory = open_memory(cfg, created_before=cutoff)
+            typer.echo(
+                f"memory: {memory.store.count()} stored fixes, visible if created before "
+                f"{cutoff:%Y-%m-%d %H:%M:%S} UTC (retrieval: {cfg.retrieval})"
+            )
+            solve_fn = functools.partial(solve_task, memory=memory)
         rows = asyncio.run(
             run_batch(
                 cfg,
@@ -80,6 +99,7 @@ def main(
                 run_dir,
                 run_id,
                 llm=make_llm(cfg),  # ONE client for all jobs: one shared rate limiter
+                solve=solve_fn,
                 max_infra_attempts=max_infra_attempts,
                 on_row=_print_row,
             )

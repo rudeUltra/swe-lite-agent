@@ -1,0 +1,17 @@
+instance_id = "sibling__flag_false_value"
+repo = "sibling/flags"
+image = "swe-lite-sibling:flag_false_value"
+base_commit = "bbb83d21c8047ab52780c4c80884138e4b759d65"
+sibling_of = "dummy__env_bool_override"
+fail_to_pass = [
+    "tests/test_bool_values.py::test_false_disables",
+    "tests/test_bool_values.py::test_bool_spellings",
+    "tests/test_bool_values.py::test_invalid_bool_raises",
+]
+pass_to_pass = [
+    "tests/test_parse.py::test_empty_spec_gives_defaults",
+    "tests/test_parse.py::test_int_and_list_values",
+    "tests/test_parse.py::test_true_enables",
+    "tests/test_parse.py::test_unknown_flag",
+    "tests/test_parse.py::test_missing_equals",
+]

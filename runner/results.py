@@ -6,10 +6,12 @@
     <instance_id>/<trial>.jsonl     trajectory
     <instance_id>/<trial>.patch     the agent's patch
     report.md                       summary (analysis/summary.py)
+    memory_cutoff.txt               runs with memory: only memories older than this are visible
 
 Append-only files + "last row wins" on read make every phase crash-safe and resumable.
 """
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
@@ -21,6 +23,7 @@ from agent.loop import ExitReason
 RESULTS_FILE = "results.jsonl"
 GRADES_FILE = "grades.jsonl"
 CONFIG_FILE = "config.yaml"
+MEMORY_CUTOFF_FILE = "memory_cutoff.txt"
 ENV_ERROR = "env_error"  # failure_category for jobs lost to infrastructure (excluded from score)
 
 # Config fields that may change when resuming a run: they don't change what is measured.
@@ -137,3 +140,15 @@ def ensure_run_config(run_dir: Path, config: ExperimentConfig) -> None:
             f"{run_dir} was started with a different config (changed: {', '.join(changed)}). "
             "Use a new --run-id for a different experiment."
         )
+
+
+def memory_cutoff(run_dir: Path) -> datetime:
+    """When this run started using memory, fixed on first call. A resumed run keeps the same
+    cutoff, so memories written while it was running (or paused) are never visible to it."""
+    path = run_dir / MEMORY_CUTOFF_FILE
+    if path.is_file():
+        return datetime.fromisoformat(path.read_text().strip())
+    now = datetime.now(UTC)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    path.write_text(now.isoformat() + "\n")
+    return now

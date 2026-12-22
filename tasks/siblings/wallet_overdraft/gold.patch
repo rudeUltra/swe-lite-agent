@@ -1,0 +1,49 @@
+diff --git a/wallet/ledger.py b/wallet/ledger.py
+index 04c21c8..8248212 100644
+--- a/wallet/ledger.py
++++ b/wallet/ledger.py
+@@ -1,6 +1,6 @@
+ """Account balances in integer cents."""
+ 
+-from wallet.errors import UnknownAccount
++from wallet.errors import InsufficientFunds, UnknownAccount
+ 
+ 
+ class Ledger:
+@@ -29,6 +29,9 @@ class Ledger:
+             raise ValueError("amount must be positive")
+         if account not in self._balances:
+             raise UnknownAccount(account)
++        available = self._balances[account]
++        if amount > available:
++            raise InsufficientFunds(account, amount, available)
+         self._balances[account] -= amount
+ 
+     def __contains__(self, account: object) -> bool:
+diff --git a/wallet/payouts.py b/wallet/payouts.py
+index 90f5126..27008b0 100644
+--- a/wallet/payouts.py
++++ b/wallet/payouts.py
+@@ -2,11 +2,21 @@
+ 
+ from collections.abc import Mapping
+ 
++from wallet.errors import InsufficientFunds, UnknownAccount
+ from wallet.ledger import Ledger
+ 
+ 
+ def pay_out(ledger: Ledger, source: str, payments: Mapping[str, int]) -> None:
+-    """Move each amount from `source` to its recipient (recipient -> amount)."""
++    """Move each amount from `source` to its recipient (recipient -> amount), all or nothing."""
++    available = ledger.balance(source)
++    for recipient, amount in payments.items():
++        if recipient not in ledger:
++            raise UnknownAccount(recipient)
++        if amount <= 0:
++            raise ValueError("amount must be positive")
++    total = sum(payments.values())
++    if total > available:
++        raise InsufficientFunds(source, total, available)
+     for recipient, amount in payments.items():
+         ledger.withdraw(source, amount)
+         ledger.deposit(recipient, amount)

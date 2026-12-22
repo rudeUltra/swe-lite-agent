@@ -1,0 +1,13 @@
+diff --git a/batching/batches.py b/batching/batches.py
+index de22451..3ed9cbf 100644
+--- a/batching/batches.py
++++ b/batching/batches.py
+@@ -10,7 +10,7 @@ def batch_count(n_items: int, size: int) -> int:
+     """How many batches are needed to process n_items, `size` at a time."""
+     if size <= 0:
+         raise ValueError("size must be positive")
+-    return n_items // size
++    return -(-n_items // size)  # ceiling division
+ 
+ 
+ def split_into_batches(items: Sequence[T], size: int) -> list[list[T]]:

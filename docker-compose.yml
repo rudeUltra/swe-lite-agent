@@ -1,0 +1,26 @@
+# Postgres 16 + pgvector: memory of past solved bugs (Milestone 7) and, later,
+# LangGraph checkpoints (Milestone 8).
+#
+#   docker compose up -d       start (data persists in the named volume)
+#   docker compose down        stop  (add -v to also delete the data)
+#
+# Local-only dev credentials; override the URL with MEMORY_DB_URL (env or .env).
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: swe_lite
+      POSTGRES_PASSWORD: swe_lite
+      POSTGRES_DB: swe_lite
+    ports:
+      - "127.0.0.1:5433:5432"   # 5433: don't clash with a Postgres already on 5432
+    volumes:
+      - swe_lite_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U swe_lite -d swe_lite"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  swe_lite_pg:

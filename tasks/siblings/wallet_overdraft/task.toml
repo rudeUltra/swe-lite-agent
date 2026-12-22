@@ -1,0 +1,17 @@
+instance_id = "sibling__wallet_overdraft"
+repo = "sibling/wallet"
+image = "swe-lite-sibling:wallet_overdraft"
+base_commit = "da98cf3cd4c898a1abd9fca53c1a95b34b3fb818"
+sibling_of = "dummy__inventory_negative_stock"
+fail_to_pass = [
+    "tests/test_insufficient_funds.py::test_withdraw_more_than_balance_raises",
+    "tests/test_insufficient_funds.py::test_pay_out_is_all_or_nothing_when_money_runs_out",
+    "tests/test_insufficient_funds.py::test_pay_out_is_all_or_nothing_for_unknown_recipient",
+]
+pass_to_pass = [
+    "tests/test_ledger.py::test_deposit_and_withdraw",
+    "tests/test_ledger.py::test_unknown_account",
+    "tests/test_ledger.py::test_duplicate_open",
+    "tests/test_ledger.py::test_amount_must_be_positive",
+    "tests/test_payouts.py::test_pay_out",
+]

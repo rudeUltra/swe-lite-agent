@@ -1,0 +1,22 @@
+name: memory_none
+# Root of the memory ladder (Milestone 7): the full tool harness on the SIBLING tasks, no memory.
+# Seed memory first from runs on tasks/dummy (scripts/remember_run.py); siblings repeat
+# the same bug classes in different code, so a relevant memory exists for every task.
+model: gemini/gemini-3.5-flash-lite
+api_key_env: LLM_API_KEY
+dataset: siblings
+trials: 3
+max_steps: 30
+max_cost_usd: 0.50        # per task-trial
+tools: [bash, edit_file, run_tests, find_symbol]
+done_guard: true
+lint_after_edit: true
+requests_per_minute: 12   # Gemini free tier is 15/min; shared by all concurrent jobs
+orchestration: single
+retrieval: none
+memory:
+  embedding_model: gemini/gemini-embedding-001
+  embedding_dim: 768
+  k: 3
+concurrency: 4
+seed_note: "memory ladder root: full harness on sibling tasks, memory not used"

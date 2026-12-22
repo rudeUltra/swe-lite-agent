@@ -1,0 +1,16 @@
+instance_id = "sibling__handle_punctuation"
+repo = "sibling/accounts"
+image = "swe-lite-sibling:handle_punctuation"
+base_commit = "03c79211df0d7f110a3a0c30765d2c7bbdefd72d"
+sibling_of = "dummy__slugify_punctuation"
+fail_to_pass = [
+    "tests/test_handle_punctuation.py::test_punctuation_removed",
+    "tests/test_handle_punctuation.py::test_separator_runs_collapse",
+    "tests/test_handle_punctuation.py::test_no_underscore_at_the_edges",
+]
+pass_to_pass = [
+    "tests/test_handles.py::test_basic",
+    "tests/test_handles.py::test_extra_whitespace",
+    "tests/test_handles.py::test_digits_kept",
+    "tests/test_handles.py::test_truncated_to_max_length",
+]

@@ -119,4 +119,6 @@ def describe_tool_call(name: str, arguments: str) -> str:
     if name == "find_symbol" and "name" in args:
         where = f" in {args['path']}" if args.get("path") not in (None, ".") else ""
         return f"find_symbol {args['name']}{where}"
+    if name == "search_memory" and "query" in args:
+        return f"search_memory {args['query']!r}" + (f" (k={args['k']})" if "k" in args else "")
     return f"{name}({json.dumps(args)})"

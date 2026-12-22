@@ -11,25 +11,32 @@ in results/fresh-<config>/ (rows, grades, trajectories, patches). Analyse all us
 
 The tests are hidden from the agent and only used to check its fix. Without tests (or if
 none fail before the fix) the task is still solved but recorded as unverified.
+
+Memory (Milestone 7, config `memory:` + `retrieval:`): similar past bugs are looked up before
+solving (retrieval: prompt / tool), and a fix that passes the tests is remembered afterwards
+(`--no-remember` to skip). Unverified fixes are not remembered (human review: Milestone 8).
 """
 
 import asyncio
+import functools
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
-from agent.config import load_config
+from agent.config import ExperimentConfig, load_config
 from grading.batch_grade import grade_run
 from runner.batch import run_batch
-from runner.results import ensure_run_config, load_grades, load_rows
-from runner.solve import make_llm
+from runner.results import ResultRow, ensure_run_config, load_grades, load_rows
+from runner.solve import make_llm, solve_task
 from tasks.fresh_intake import (
     IntakeError,
     create_fresh_task,
     load_fresh_task,
     prepare_fresh_task,
 )
+from tasks.models import Task
 
 
 def _issue_text(issue: str) -> str:
@@ -43,6 +50,35 @@ def _issue_text(issue: str) -> str:
     return issue
 
 
+def _remember(cfg: ExperimentConfig, task: Task, run_id: str, row: ResultRow) -> None:
+    from rag.memory import make_embedder, remember
+    from rag.store import MemoryStore, MemoryUnavailable
+
+    assert cfg.memory is not None
+    try:
+        store = MemoryStore.from_config(cfg.memory).connect()
+    except MemoryUnavailable as e:
+        typer.secho(f"not remembered: {e}", fg="yellow")
+        return
+    memory, cost = asyncio.run(  # a new event loop: give it its own client (rate limiter)
+        remember(
+            store,
+            make_embedder(cfg.memory, cfg.api_key_env),
+            make_llm(cfg),
+            task=task,
+            run_id=run_id,
+            trial=row.trial,
+            patch=Path(row.patch_path).read_text(),
+            resolved=True,
+            steps=row.steps,
+            cost_usd=row.cost_usd,
+            trajectory_path=row.trajectory_path,
+        )
+    )
+    store.close()
+    typer.echo(f"remembered (${cost:.4f}):\n  " + memory.summary.replace("\n", "\n  "))
+
+
 def main(
     code: Annotated[Path, typer.Option(help="Folder with the code to fix.")],
     issue: Annotated[str, typer.Option(help="Bug description, or a file containing it.")],
@@ -52,6 +88,9 @@ def main(
     config: Path = Path("configs/dev.yaml"),
     run_id: Annotated[str | None, typer.Option(help="Default: fresh-<config name>.")] = None,
     results: Path = Path("results"),
+    remember_fix: Annotated[
+        bool, typer.Option("--remember/--no-remember", help="Store a verified fix in memory.")
+    ] = True,
 ) -> None:
     # One attempt per user task, recorded as a "fresh" dataset run (so analyze_run finds it).
     cfg = load_config(config).model_copy(update={"dataset": "fresh", "trials": 1})
@@ -85,8 +124,21 @@ def main(
         )
     task = load_fresh_task(task_dir)
 
+    llm = make_llm(cfg)
+    solve_fn = solve_task
+    if cfg.retrieval != "none":
+        from rag.memory import open_memory
+        from rag.store import MemoryUnavailable
+
+        try:  # real use: everything remembered before this task started is visible
+            memory = open_memory(cfg, created_before=datetime.now(UTC))
+        except MemoryUnavailable as e:
+            raise typer.BadParameter(str(e)) from e
+        typer.echo(f"memory: {memory.store.count()} past fixes (retrieval: {cfg.retrieval})")
+        solve_fn = functools.partial(solve_task, memory=memory)
+
     typer.secho(f"\n== SOLVE  {task.instance_id} with {cfg.model}", bold=True)
-    asyncio.run(run_batch(cfg, [task], run_dir, run_id, llm=make_llm(cfg)))
+    asyncio.run(run_batch(cfg, [task], run_dir, run_id, llm=llm, solve=solve_fn))
     if probe.verifiable:
         typer.secho("\n== VERIFY  running the hidden tests on the patch", bold=True)
         grade_run(run_dir, {task.instance_id: task}, concurrency=1)
@@ -110,6 +162,10 @@ def main(
         for name, passed in {**grade.fail_to_pass, **grade.pass_to_pass}.items():
             if not passed:
                 typer.echo(f"  failing: {name}")
+    if row.resolved and remember_fix and cfg.memory is not None:
+        _remember(cfg, task, run_id, row)
+    elif row.resolved is None and row.failure_category != "env_error":
+        typer.echo("not remembered: unverified fixes need human approval (Milestone 8)")
     typer.echo(f"patch:      {row.patch_path}")
     typer.echo(f"trajectory: uv run python scripts/show_trajectory.py {row.trajectory_path}")
     typer.echo(f"report:     uv run python scripts/analyze_run.py {run_id}")

@@ -17,7 +17,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ValidationError
 
 from agent.budget import Budget, BudgetExceeded
-from agent.ctx import Ctx
+from agent.ctx import Ctx, MemorySearch
 from agent.llm import LLMClient, LLMUnavailable, ToolCallRequest
 from agent.prompts import (
     DONE_GUARD_NUDGE,
@@ -69,15 +69,17 @@ async def run_agent(
     trajectory_path: Path,
     run_info: dict[str, Any] | None = None,
     done_guard: bool = False,
+    extra_context: str | None = None,
+    memory: MemorySearch | None = None,
 ) -> AgentResult:
     started = time.monotonic()
-    ctx = Ctx(budget=budget, env=env)
+    ctx = Ctx(budget=budget, env=env, memory=memory)
     by_name = {t.name: t for t in tools}
     schemas = [t.schema() for t in tools]
     tool_names = list(by_name)
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": render_system_prompt(tool_names)},
-        {"role": "user", "content": render_issue_prompt(task)},
+        {"role": "user", "content": render_issue_prompt(task, extra_context)},
     ]
     guard_rejections = 0
 

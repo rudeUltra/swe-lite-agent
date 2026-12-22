@@ -1,0 +1,18 @@
+instance_id = "sibling__interval_compound"
+repo = "sibling/schedule"
+image = "swe-lite-sibling:interval_compound"
+base_commit = "e1f394f0ef552930d0d1b82a646811737e185e34"
+sibling_of = "dummy__duration_compound"
+fail_to_pass = [
+    "tests/test_compound_interval.py::test_compound_intervals",
+    "tests/test_compound_interval.py::test_round_trip_with_format",
+]
+pass_to_pass = [
+    "tests/test_compound_interval.py::test_invalid_compounds",
+    "tests/test_parse.py::test_bare_number_is_hours",
+    "tests/test_parse.py::test_single_units",
+    "tests/test_parse.py::test_whitespace_and_case",
+    "tests/test_parse.py::test_invalid",
+    "tests/test_format.py::test_format_compound",
+    "tests/test_format.py::test_format_rejects_partial_hours",
+]

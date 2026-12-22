@@ -1,0 +1,29 @@
+diff --git a/flags/parse.py b/flags/parse.py
+index 0ba1c65..4653aa8 100644
+--- a/flags/parse.py
++++ b/flags/parse.py
+@@ -10,10 +10,23 @@ DEFAULTS: dict[str, Any] = {
+ }
+ 
+ 
++_TRUE = frozenset({"1", "true", "yes", "on"})
++_FALSE = frozenset({"0", "false", "no", "off"})
++
++
++def _to_bool(raw: str) -> bool:
++    value = raw.strip().lower()
++    if value in _TRUE:
++        return True
++    if value in _FALSE:
++        return False
++    raise ValueError(f"cannot interpret {raw!r} as a boolean")
++
++
+ def _convert(raw: str, default: Any) -> Any:
+     """Convert `raw` to the type of the flag's default value."""
+     if isinstance(default, bool):
+-        return bool(raw)
++        return _to_bool(raw)
+     if isinstance(default, int):
+         return int(raw)
+     if isinstance(default, list):

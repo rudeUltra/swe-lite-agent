@@ -1,4 +1,4 @@
-"""Static checks on the dummy task fixtures (no Docker needed).
+"""Static checks on the dummy and sibling task fixtures (no Docker needed).
 
 The behavioural check — fails at base, resolved by gold — is scripts/grade_gold_patches.py.
 """
@@ -7,10 +7,18 @@ import re
 
 import pytest
 
-from tasks.dummy_loader import load_dummy_task, load_gold_patch, task_dirs
+from tasks.dummy_loader import (
+    DUMMY_ROOT,
+    SIBLINGS_ROOT,
+    load_dummy_task,
+    load_gold_patch,
+    read_spec,
+    task_dirs,
+)
 
-DIRS = task_dirs()
-IDS = [d.name for d in DIRS]
+PREFIX = {DUMMY_ROOT: "dummy", SIBLINGS_ROOT: "sibling"}
+DIRS = task_dirs(DUMMY_ROOT) + task_dirs(SIBLINGS_ROOT)
+IDS = [f"{d.parent.name}/{d.name}" for d in DIRS]
 
 
 def _file_of(node_id: str) -> str:
@@ -23,7 +31,7 @@ def _name_of(node_id: str) -> str:
 
 def test_enough_tasks_with_unique_ids() -> None:
     tasks = [load_dummy_task(d) for d in DIRS]
-    assert len(tasks) >= 5
+    assert len(task_dirs(DUMMY_ROOT)) >= 5
     assert len({t.instance_id for t in tasks}) == len(tasks)
     assert len({t.image for t in tasks}) == len(tasks)
 
@@ -32,7 +40,7 @@ def test_enough_tasks_with_unique_ids() -> None:
 def test_task_is_well_formed(task_dir) -> None:
     task = load_dummy_task(task_dir)
     repo = task_dir / "repo"
-    assert task.instance_id == f"dummy__{task_dir.name}"
+    assert task.instance_id == f"{PREFIX[task_dir.parent]}__{task_dir.name}"
     assert task.fail_to_pass, "every task needs at least one fail_to_pass test"
     assert not set(task.fail_to_pass) & set(task.pass_to_pass)
 
@@ -66,3 +74,10 @@ def test_gold_patch_touches_only_source(task_dir) -> None:
     for path in touched:
         assert path not in task.hidden_test_files
         assert not path.startswith("tests/"), f"gold patch edits a test file: {path}"
+
+
+def test_every_sibling_mirrors_a_dummy_task() -> None:
+    dummy_ids = {load_dummy_task(d).instance_id for d in task_dirs(DUMMY_ROOT)}
+    siblings = [read_spec(d) for d in task_dirs(SIBLINGS_ROOT)]
+    assert len(siblings) == len(dummy_ids)
+    assert {s.sibling_of for s in siblings} == dummy_ids  # one sibling per bug class

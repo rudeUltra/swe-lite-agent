@@ -1,0 +1,18 @@
+diff --git a/sessions/store.py b/sessions/store.py
+index 6686d53..6a0cbfa 100644
+--- a/sessions/store.py
++++ b/sessions/store.py
+@@ -17,12 +17,7 @@ class SessionStore:
+         self._sessions: dict[str, tuple[dict[str, Any], float]] = {}
+ 
+     def save(self, sid: str, data: dict[str, Any]) -> None:
+-        if sid in self._sessions:
+-            # reuse the deadline so that long-lived sessions still expire eventually
+-            _, expires_at = self._sessions[sid]
+-            self._sessions[sid] = (dict(data), expires_at)
+-        else:
+-            self._sessions[sid] = (dict(data), self._clock() + self._lifetime)
++        self._sessions[sid] = (dict(data), self._clock() + self._lifetime)
+ 
+     def load(self, sid: str) -> dict[str, Any] | None:
+         entry = self._sessions.get(sid)

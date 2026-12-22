@@ -1,0 +1,19 @@
+diff --git a/accounts/handles.py b/accounts/handles.py
+index 3d893cb..41c62b1 100644
+--- a/accounts/handles.py
++++ b/accounts/handles.py
+@@ -1,9 +1,12 @@
+ """Build public @handles from display names."""
+ 
++import re
++
+ MAX_LENGTH = 30
++_NON_ALNUM = re.compile(r"[^a-z0-9]+")
+ 
+ 
+ def make_handle(display_name: str, max_length: int = MAX_LENGTH) -> str:
+     """Lowercase handle for a display name, e.g. "Ada Lovelace" -> "ada_lovelace"."""
+-    handle = "_".join(display_name.lower().split())
+-    return handle[:max_length]
++    handle = _NON_ALNUM.sub("_", display_name.lower()).strip("_")
++    return handle[:max_length].rstrip("_")

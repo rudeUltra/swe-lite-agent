@@ -20,6 +20,8 @@ from pydantic import BaseModel
 from tasks.models import Task, TaskSource
 
 DUMMY_ROOT = Path(__file__).parent / "dummy"
+# Same bug classes as dummy/ in different code: memory (RAG) experiments, Milestone 7.
+SIBLINGS_ROOT = Path(__file__).parent / "siblings"
 
 
 class DummyTaskSpec(BaseModel):
@@ -32,6 +34,7 @@ class DummyTaskSpec(BaseModel):
     fail_to_pass: list[str]
     pass_to_pass: list[str]
     created_at: str = ""  # fresh tasks: when the user submitted it (ISO 8601, UTC)
+    sibling_of: str = ""  # sibling tasks: the dummy task with the same bug class
 
 
 def task_dirs(root: Path = DUMMY_ROOT) -> list[Path]:

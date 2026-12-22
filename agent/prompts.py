@@ -71,11 +71,13 @@ def no_tool_call_nudge(tool_names: list[str]) -> str:
     )
 
 
-def render_issue_prompt(task: Task) -> str:
-    return (
+def render_issue_prompt(task: Task, extra_context: str | None = None) -> str:
+    """The first user message. `extra_context` (e.g. similar past bugs) goes after the issue."""
+    prompt = (
         f"Resolve the following issue in the repository at {REPO_DIR}.\n\n"
         f"<issue>\n{task.problem_statement.strip()}\n</issue>"
     )
+    return f"{prompt}\n\n{extra_context.strip()}" if extra_context else prompt
 
 
 def is_done(content: str | None) -> bool:
