@@ -1,0 +1,23 @@
+name: user
+# Real use (scripts/solve.py): the full tool harness + memory of past fixes, with the
+# Milestone 8 workflow (retries with test feedback, human review when no test can verify).
+model: gemini/gemini-3.5-flash-lite
+api_key_env: LLM_API_KEY
+dataset: fresh
+trials: 1
+max_steps: 30
+max_cost_usd: 0.50        # per attempt
+tools: [bash, edit_file, run_tests, find_symbol]
+done_guard: true
+lint_after_edit: true
+requests_per_minute: 12   # Gemini free tier is 15/min
+orchestration: single
+retrieval: prompt         # similar past bugs shown with the issue
+memory:
+  embedding_model: gemini/gemini-embedding-001
+  embedding_dim: 768
+  k: 3
+max_attempts: 3
+review: unverified        # a human approves fixes no test can check
+concurrency: 1
+seed_note: "real use: full harness + memory + workflow"

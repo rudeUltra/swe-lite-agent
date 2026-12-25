@@ -32,6 +32,7 @@ OnRow = Callable[[ResultRow, int, int], None]  # (row, finished so far, total jo
 class Job:
     task: Task
     trial: int
+    attempt: int = 0  # > 0 only in the real-use workflow (retries with feedback)
 
     @property
     def key(self) -> JobKey:
@@ -71,7 +72,7 @@ async def run_batch(
 
     async def worker(job: Job) -> None:
         async with semaphore:
-            row = await _run_job(
+            row = await run_job(
                 job, config, run_dir, run_id, llm, solve, max_infra_attempts, infra_backoff_s
             )
         # Single event-loop thread and no await between these lines: no lock needed.
@@ -84,7 +85,7 @@ async def run_batch(
     return rows
 
 
-async def _run_job(
+async def run_job(  # one job with infra retries; used by run_batch and the workflow
     job: Job,
     config: ExperimentConfig,
     run_dir: Path,
@@ -94,7 +95,7 @@ async def _run_job(
     max_attempts: int,
     backoff_s: float,
 ) -> ResultRow:
-    trajectory, patch_path = job_paths(run_dir, job.task.instance_id, job.trial)
+    trajectory, patch_path = job_paths(run_dir, job.task.instance_id, job.trial, job.attempt)
     discarded_cost = 0.0
     last_error = "unknown"
     last: AgentResult | None = None
@@ -124,6 +125,7 @@ async def _run_job(
         config=config.name,
         instance_id=job.task.instance_id,
         trial=job.trial,
+        attempt=job.attempt,
         model=config.model,
         cost_usd=0.0,
         steps=last.steps if last else 0,
@@ -153,6 +155,7 @@ def _row(
         config=config.name,
         instance_id=job.task.instance_id,
         trial=job.trial,
+        attempt=job.attempt,
         model=config.model,
         cost_usd=result.cost_usd,
         steps=result.steps,

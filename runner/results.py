@@ -5,6 +5,7 @@
     grades.jsonl                    one row per graded task-trial (grade phase), append-only
     <instance_id>/<trial>.jsonl     trajectory
     <instance_id>/<trial>.patch     the agent's patch
+    <instance_id>/<trial>.attemptN.{jsonl,patch}   real-use workflow retries (Milestone 8)
     report.md                       summary (analysis/summary.py)
     memory_cutoff.txt               runs with memory: only memories older than this are visible
 
@@ -51,6 +52,11 @@ class ResultRow(BaseModel):
     failure_category: str | None = None  # runner sets "env_error"; the rest in Milestone 4
     infra_attempts: int = 1  # >1: earlier attempts were lost to infrastructure and retried
     discarded_cost_usd: float = 0.0  # LLM spend on those discarded attempts
+    # Real-use workflow (Milestone 8): retries after failed tests / rejected review. Benchmark
+    # runs never retry, so these stay 0 / None there. The latest attempt's row wins.
+    attempt: int = 0
+    earlier_attempts_cost_usd: float = 0.0
+    review: str | None = None  # "approved" / "rejected" (merged in from grades.jsonl)
     trajectory_path: str
     patch_path: str
 
@@ -62,22 +68,28 @@ class ResultRow(BaseModel):
 class GradeRow(BaseModel):
     instance_id: str
     trial: int
-    resolved: bool
+    attempt: int = 0
+    # None = no test could verify it (a human review may stand in: `review`, never counted
+    # as a test pass)
+    resolved: bool | None
     patch_applied: bool
     empty_patch: bool = False
     fail_to_pass: dict[str, bool] = {}
     pass_to_pass: dict[str, bool] = {}
     errors: list[str] = []  # "code doesn't load" lines from the test run (SyntaxError, ...)
+    review: str | None = None  # human review (Milestone 8): "approved" / "rejected"
+    review_comments: str = ""
 
     @property
     def key(self) -> JobKey:
         return (self.instance_id, self.trial)
 
 
-def job_paths(run_dir: Path, instance_id: str, trial: int) -> tuple[Path, Path]:
-    """(trajectory path, patch path) for one task-trial."""
+def job_paths(run_dir: Path, instance_id: str, trial: int, attempt: int = 0) -> tuple[Path, Path]:
+    """(trajectory path, patch path) for one task-trial (and workflow attempt)."""
+    stem = f"{trial}" if attempt == 0 else f"{trial}.attempt{attempt}"
     base = run_dir / instance_id
-    return base / f"{trial}.jsonl", base / f"{trial}.patch"
+    return base / f"{stem}.jsonl", base / f"{stem}.patch"
 
 
 def append_jsonl(path: Path, row: BaseModel) -> None:
@@ -103,7 +115,9 @@ def load_rows(run_dir: Path) -> list[ResultRow]:
     merged = []
     for key, row in rows.items():
         grade = grades.get(key)
-        merged.append(row.model_copy(update={"resolved": grade.resolved}) if grade else row)
+        if grade and grade.attempt == row.attempt:  # a grade of an older attempt doesn't count
+            row = row.model_copy(update={"resolved": grade.resolved, "review": grade.review})
+        merged.append(row)
     return sorted(merged, key=lambda r: (r.trial, r.instance_id))
 
 

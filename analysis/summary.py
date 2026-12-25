@@ -34,6 +34,10 @@ class RunSummary(BaseModel):
     wall_time_mean_s: float
     exit_reasons: dict[str, int]  # scored jobs only
     per_task: dict[str, list[bool | None]]  # by trial; None = excluded / ungraded / missing
+    # Real-use workflow only (Milestone 8); always 0 for benchmark runs.
+    n_resolved_after_retry: int = 0  # resolved by tests, but not on the first attempt
+    n_human_approved: int = 0  # no test could verify; a human approved (NOT a test pass)
+    n_human_rejected: int = 0
 
 
 def _mean(values: list[float]) -> float:
@@ -85,11 +89,16 @@ def summarize(rows: list[ResultRow]) -> RunSummary:
         tasks_solved_some_trials=some,
         tasks_never_solved=never,
         cost_per_job_mean=_mean([r.cost_usd for r in scored]),
-        total_cost_usd=sum(r.cost_usd + r.discarded_cost_usd for r in rows),
+        total_cost_usd=sum(
+            r.cost_usd + r.discarded_cost_usd + r.earlier_attempts_cost_usd for r in rows
+        ),
         steps_mean=_mean([float(r.steps) for r in scored]),
         wall_time_mean_s=_mean([r.wall_time_s for r in scored]),
         exit_reasons=dict(Counter(r.exit_reason for r in scored).most_common()),
         per_task=per_task,
+        n_resolved_after_retry=sum(bool(r.resolved) and r.attempt > 0 for r in scored),
+        n_human_approved=sum(r.resolved is None and r.review == "approved" for r in rows),
+        n_human_rejected=sum(r.review == "rejected" for r in rows),
     )
 
 
@@ -120,6 +129,15 @@ def render_markdown(s: RunSummary) -> str:
         f"| exit reasons (scored) | {exits} |",
         f"| excluded: lost to infrastructure | {s.n_excluded} |",
         f"| not graded (yet, or no test to verify with) | {s.n_ungraded} |",
+        *(
+            [
+                f"| resolved only after a retry (real use) | {s.n_resolved_after_retry} |",
+                f"| no test, approved by a human (not a test pass) | {s.n_human_approved} |",
+                f"| rejected by a human | {s.n_human_rejected} |",
+            ]
+            if s.n_resolved_after_retry or s.n_human_approved or s.n_human_rejected
+            else []
+        ),
         "",
         "## Per task",
         "",

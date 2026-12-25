@@ -48,6 +48,9 @@ class ExperimentConfig(BaseModel):
     orchestration: Literal["single", "subagents"] = "single"
     retrieval: Literal["none", "prompt", "tool"] = "none"  # memory use (Milestone 7)
     memory: MemoryConfig | None = None  # needed for retrieval != none and for remembering
+    # Real-use workflow only (scripts/solve.py, Milestone 8); benchmark runs ignore these.
+    max_attempts: int = Field(default=3, ge=1)  # solve attempts (retries use test feedback)
+    review: Literal["unverified", "always", "never"] = "unverified"  # when a human approves
     concurrency: int = 4
     seed_note: str = ""
 
