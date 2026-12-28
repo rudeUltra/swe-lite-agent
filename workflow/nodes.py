@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from agent.config import ExperimentConfig
+from agent.llm import LLMClient
 from grading.batch_grade import broken_code_errors
 from grading.custom_grade import GradeResult, grade
 from rag.summarize import explain_fix
@@ -58,13 +59,20 @@ def failure_details(result: GradeResult, max_chars: int = 3_000) -> str:
 
 class LiveDeps:
     def __init__(
-        self, config: ExperimentConfig, run_dir: Path, run_id: str, *, remember_fixes: bool = True
+        self,
+        config: ExperimentConfig,
+        run_dir: Path,
+        run_id: str,
+        *,
+        remember_fixes: bool = True,
+        llm: LLMClient | None = None,
     ) -> None:
         self.config = config
         self.run_dir = run_dir
         self.run_id = run_id
         self.remember_fixes = remember_fixes
-        self.llm = make_llm(config)  # one client: one rate limiter for every LLM call here
+        # one client: one rate limiter for every LLM call (the UI shares it across tasks)
+        self.llm = llm or make_llm(config)
         self._started = datetime.now(UTC)  # memory cutoff: what existed before this run
         self._memory: MemoryProvider | None = None
 

@@ -174,7 +174,11 @@ def build_graph(
         text, cost = await deps.explain(
             task_of(state), state.get("patch", ""), bool(state.get("tests_passed"))
         )
-        return {"explanation": text, "cost_usd": state.get("cost_usd", 0.0) + cost}
+        return {
+            "explanation": text,
+            "cost_usd": state.get("cost_usd", 0.0) + cost,
+            "history": [{"node": "explain"}],
+        }
 
     def human_review(state: RunState) -> RunState:
         # interrupt() pauses here: the state is checkpointed and the caller gets the payload.

@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>swe-lite</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e4e3de;
+    --accent: #3b5bdb; --accent-ink: #ffffff; --ok: #2f9e44; --bad: #e03131; --warn: #e8590c;
+    --ok-bg: #ebfbee; --bad-bg: #fff5f5; --warn-bg: #fff4e6; --info-bg: #edf2ff;
+    --code-bg: #f1f1ee; --add: #e6ffec; --add-ink: #1a7f37; --del: #ffebe9; --del-ink: #b42318;
+    --hunk: #ddf4ff; --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141413; --panel: #1d1d1b; --ink: #ecebe6; --muted: #9b9a93; --line: #2f2f2c;
+      --accent: #748ffc; --accent-ink: #0b0b0a; --ok: #69db7c; --bad: #ff8787; --warn: #ffa94d;
+      --ok-bg: #1b2b1e; --bad-bg: #2f1c1c; --warn-bg: #2f2418; --info-bg: #1c2135;
+      --code-bg: #232321; --add: #16301f; --add-ink: #7ee2a0; --del: #3a1d1d; --del-ink: #ffa198;
+      --hunk: #1a2a3a; --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 88%, transparent);
+           backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1000px; margin: 0 auto; padding: 12px 16px; display: flex; align-items: center; gap: 20px; }
+  .brand { font-weight: 700; letter-spacing: -.02em; font-size: 17px; }
+  .brand span { color: var(--accent); }
+  nav { display: flex; gap: 4px; }
+  nav a { color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 8px; font-weight: 500; }
+  nav a.active { color: var(--ink); background: var(--panel); box-shadow: var(--shadow); }
+  .badge { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 6px; border-radius: 9px;
+           background: var(--warn); color: #fff; font-size: 12px; text-align: center; line-height: 18px; }
+  main { max-width: 1000px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -.01em; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px;
+          box-shadow: var(--shadow); margin-bottom: 16px; }
+  label.field { display: block; font-weight: 600; margin: 0 0 6px; }
+  .hint { color: var(--muted); font-weight: 400; font-size: 13px; }
+  textarea, input[type=text], select {
+    width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px 12px; outline: none; }
+  textarea:focus, input[type=text]:focus, select:focus { border-color: var(--accent); }
+  textarea { min-height: 120px; resize: vertical; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .row { grid-template-columns: 1fr; } }
+  .seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 2px; margin-bottom: 8px; }
+  .seg button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px; cursor: pointer; }
+  .seg button.on { background: var(--panel); color: var(--ink); box-shadow: var(--shadow); }
+  .drop { border: 1.5px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; color: var(--muted);
+          cursor: pointer; transition: .15s; background: var(--bg); }
+  .drop.over { border-color: var(--accent); background: var(--info-bg); color: var(--ink); }
+  .drop strong { color: var(--ink); }
+  .picked { margin-top: 8px; font-size: 13px; color: var(--ink); font-family: var(--mono); }
+  .btn { font: inherit; font-weight: 600; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+         padding: 9px 16px; border-radius: 8px; cursor: pointer; }
+  .btn:hover { border-color: var(--muted); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn.ok { background: var(--ok); color: #fff; border-color: var(--ok); }
+  .btn.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .actions { display: flex; gap: 10px; align-items: center; margin-top: 16px; flex-wrap: wrap; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px;
+          font-weight: 600; white-space: nowrap; }
+  .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .s-running { background: var(--info-bg); color: var(--accent); }
+  .s-running::before { animation: pulse 1.2s infinite; }
+  .s-needs_review { background: var(--warn-bg); color: var(--warn); }
+  .s-resolved, .s-approved { background: var(--ok-bg); color: var(--ok); }
+  .s-gave_up, .s-error { background: var(--bad-bg); color: var(--bad); }
+  .s-unverified, .s-stopped { background: var(--code-bg); color: var(--muted); }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .meta { display: flex; gap: 16px; flex-wrap: wrap; color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .steps { display: flex; gap: 0; margin: 4px 0 0; overflow-x: auto; }
+  .step { flex: 1; min-width: 92px; text-align: center; position: relative; padding-top: 26px; font-size: 13px; color: var(--muted); }
+  .step::before { content: ""; position: absolute; top: 8px; left: 50%; width: 14px; height: 14px; margin-left: -7px;
+                  border-radius: 50%; background: var(--panel); border: 2px solid var(--line); z-index: 1; }
+  .step::after { content: ""; position: absolute; top: 14px; left: -50%; width: 100%; height: 2px; background: var(--line); }
+  .step:first-child::after { display: none; }
+  .step.done { color: var(--ink); }
+  .step.done::before { background: var(--ok); border-color: var(--ok); }
+  .step.fail::before { background: var(--bad); border-color: var(--bad); }
+  .step.now { color: var(--accent); font-weight: 600; }
+  .step.now::before { border-color: var(--accent); animation: pulse 1.2s infinite; }
+  .step.skip::before { border-style: dashed; }
+  .step.wait { color: var(--warn); font-weight: 600; }
+  .step.wait::before { border-color: var(--warn); background: var(--warn-bg); }
+  .timeline { list-style: none; margin: 0; padding: 0; }
+  .timeline li { display: grid; grid-template-columns: 90px 1fr; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .timeline li:last-child { border-bottom: 0; }
+  .timeline .node { color: var(--muted); font-family: var(--mono); font-size: 12px; padding-top: 2px; }
+  .t-ok { color: var(--ok); } .t-bad { color: var(--bad); } .t-warn { color: var(--warn); }
+  pre, .diff { font: 12.5px/1.55 var(--mono); background: var(--code-bg); border-radius: 8px; margin: 0; overflow: auto; }
+  pre { padding: 12px 14px; white-space: pre-wrap; }
+  .diff { padding: 8px 0; max-height: 520px; }
+  .diff div { padding: 0 14px; white-space: pre; }
+  .d-add { background: var(--add); color: var(--add-ink); }
+  .d-del { background: var(--del); color: var(--del-ink); }
+  .d-hunk { background: var(--hunk); color: var(--muted); }
+  .d-file { font-weight: 700; padding-top: 6px !important; }
+  .explain { line-height: 1.55; font-size: 14px; }
+  .explain h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 14px 0 4px; }
+  .explain h3:first-child { margin-top: 0; }
+  .explain ul { margin: 0; padding-left: 18px; } .explain li { margin: 2px 0; } .explain p { margin: 4px 0; }
+  .explain code, .note code { font: 12.5px var(--mono); background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  .review { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 16px; }
+  @media (max-width: 820px) { .grid2 { grid-template-columns: 1fr; } }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px; padding: 0 10px 8px; }
+  td { padding: 10px; border-top: 1px solid var(--line); }
+  tbody tr { cursor: pointer; } tbody tr:hover td { background: var(--bg); }
+  td.title { max-width: 460px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .empty { color: var(--muted); text-align: center; padding: 32px 0; }
+  .banner { background: var(--bad-bg); color: var(--bad); border: 1px solid color-mix(in srgb, var(--bad) 35%, var(--line));
+            border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; }
+  .banner code { font-family: var(--mono); }
+  .error { color: var(--bad); }
+  details summary { cursor: pointer; font-weight: 600; }
+  details[open] summary { margin-bottom: 10px; }
+  a.link { color: var(--accent); text-decoration: none; font-weight: 500; }
+  .note { background: var(--ok-bg); border-radius: 8px; padding: 10px 14px; white-space: pre-wrap; font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">swe<span>-</span>lite</div>
+    <nav>
+      <a href="#/new" data-nav="new">New bug</a>
+      <a href="#/reviews" data-nav="reviews">Reviews<span id="badge"></span></a>
+      <a href="#/history" data-nav="history">History</a>
+    </nav>
+  </div>
+</header>
+<main id="app"></main>
+
+<script>
+"use strict";
+const $app = document.getElementById("app");
+const SKIP = new Set([".git", "node_modules", "__pycache__", ".venv", "venv", ".pytest_cache"]);
+let timer = null, health = { ok: true, configs: [] };
+
+// ---------- helpers ----------
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const money = x => "$" + (x || 0).toFixed(4);
+const ago = iso => {
+  if (!iso) return "";
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 60) return "just now"; if (s < 3600) return Math.floor(s / 60) + " min ago";
+  if (s < 86400) return Math.floor(s / 3600) + " h ago"; return new Date(iso).toLocaleDateString();
+};
+const LABEL = { running: "running", needs_review: "needs review", resolved: "resolved", approved: "approved",
+                unverified: "unverified", gave_up: "gave up", stopped: "stopped", error: "error" };
+const pill = s => `<span class="pill s-${s}">${LABEL[s] || s}</span>`;
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail || res.statusText);
+  return body;
+}
+
+function diffHtml(patch) {
+  if (!patch || !patch.trim()) return `<pre>(no changes)</pre>`;
+  return `<div class="diff">` + patch.replace(/\n$/, "").split("\n").map(l => {
+    let c = "";
+    if (l.startsWith("diff --git")) c = "d-file";
+    else if (l.startsWith("@@")) c = "d-hunk";
+    else if (l.startsWith("+") && !l.startsWith("+++")) c = "d-add";
+    else if (l.startsWith("-") && !l.startsWith("---")) c = "d-del";
+    return `<div class="${c}">${esc(l) || " "}</div>`;
+  }).join("") + `</div>`;
+}
+
+// Small, safe markdown subset for the AI explanation: headings, bullets, `code`, **bold**.
+// Text is escaped FIRST, so the model's output can never inject HTML.
+const inline = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+function explainHtml(text) {
+  const out = []; let inList = false;
+  const close = () => { if (inList) { out.push("</ul>"); inList = false; } };
+  for (const raw of String(text || "").split("\n")) {
+    const l = raw.trim();
+    if (!l) continue;
+    const heading = l.replace(/\*\*/g, "").replace(/^#+\s*/, "");
+    if (/^(What [^:]+|Risks):$/.test(heading)) { close(); out.push(`<h3>${esc(heading.slice(0, -1))}</h3>`); }
+    else if (/^[-*•]\s+/.test(l)) { if (!inList) { out.push("<ul>"); inList = true; } out.push(`<li>${inline(l.replace(/^[-*•]\s+/, ""))}</li>`); }
+    else { close(); out.push(`<p>${inline(l)}</p>`); }
+  }
+  close();
+  return `<div class="explain">${out.join("")}</div>`;
+}
+
+// ---------- files (folder picker + drag-and-drop) ----------
+async function toB64(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+const skipPath = p => p.split("/").some(part => SKIP.has(part));
+async function filesFromInput(list) {
+  const out = [];
+  for (const f of list) { const p = f.webkitRelativePath || f.name; if (!skipPath(p)) out.push({ path: p, file: f }); }
+  return out;
+}
+async function filesFromDrop(items) {
+  const out = [];
+  const walk = async (entry) => {
+    if (SKIP.has(entry.name)) return;
+    if (entry.isFile) {
+      const file = await new Promise((ok, no) => entry.file(ok, no));
+      out.push({ path: entry.fullPath.replace(/^\//, ""), file });
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      for (;;) {   // readEntries returns batches until empty
+        const batch = await new Promise((ok, no) => reader.readEntries(ok, no));
+        if (!batch.length) break;
+        for (const e of batch) await walk(e);
+      }
+    }
+  };
+  for (const it of items) { const e = it.webkitGetAsEntry && it.webkitGetAsEntry(); if (e) await walk(e); }
+  return out;
+}
+const encode = async picked => Promise.all(picked.map(async p => ({ path: p.path, data: await toB64(p.file) })));
+const summary = picked => {
+  if (!picked.length) return "";
+  const size = picked.reduce((n, p) => n + p.file.size, 0);
+  const top = picked[0].path.split("/")[0];
+  return `${esc(top)}${picked[0].path.includes("/") ? "/" : ""} · ${picked.length} file${picked.length > 1 ? "s" : ""} · ${(size / 1024).toFixed(1)} KB`;
+};
+
+// ---------- views ----------
+function viewNew() {
+  const state = { code: [], tests: [], codeMode: "upload", testsMode: "none" };
+  const configs = health.configs.length ? health.configs : ["user"];
+  $app.innerHTML = `
+    <h1>Fix a bug</h1>
+    <p class="sub">Give the agent your code and describe the bug. Tests are optional and stay hidden from the agent: they're used to check its fix. Without tests, you review the fix yourself.</p>
+    <div class="card">
+      <label class="field" for="issue">What's wrong?</label>
+      <textarea id="issue" placeholder="median() returns the wrong value for even-length lists: median([4, 1, 3, 2]) should be 2.5 but returns 3."></textarea>
+    </div>
+    <div class="row">
+      <div class="card">
+        <label class="field">Code</label>
+        <div class="seg" id="codeSeg"><button data-m="upload" class="on">Upload folder</button><button data-m="path">Local path</button></div>
+        <div id="codeBox"></div>
+      </div>
+      <div class="card">
+        <label class="field">Tests <span class="hint">optional</span></label>
+        <div class="seg" id="testsSeg"><button data-m="none" class="on">None</button><button data-m="upload">Upload</button><button data-m="path">Local path</button></div>
+        <div id="testsBox"><p class="hint" style="margin:6px 0 0">No tests: you'll approve the fix, with an AI explanation of what changed.</p></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div><label class="field" for="config">Agent config</label>
+          <select id="config">${configs.map(c => `<option>${esc(c)}</option>`).join("")}</select></div>
+        <div class="hint" style="align-self:end">The <b>user</b> config uses every tool, memory of past fixes, and up to 3 attempts.</div>
+      </div>
+      <div class="actions"><button class="btn primary" id="go">Fix it</button><span id="msg" class="error"></span></div>
+    </div>`;
+
+  const box = (kind) => {
+    const el = document.getElementById(kind + "Box"), mode = state[kind + "Mode"];
+    if (mode === "none") { el.innerHTML = `<p class="hint" style="margin:6px 0 0">No tests: you'll approve the fix, with an AI explanation of what changed.</p>`; return; }
+    if (mode === "path") { el.innerHTML = `<input type="text" id="${kind}Path" placeholder="${kind === "code" ? "/Users/you/project" : "/Users/you/project_tests/test_bug.py"}">`; return; }
+    el.innerHTML = `
+      <div class="drop" id="${kind}Drop"><strong>Drop a folder${kind === "tests" ? " or files" : ""} here</strong><br>
+        or <a class="link" href="#" data-pick="dir">choose a folder</a>${kind === "tests" ? ` · <a class="link" href="#" data-pick="files">choose files</a>` : ""}</div>
+      <input type="file" id="${kind}Dir" webkitdirectory multiple hidden><input type="file" id="${kind}Files" multiple hidden>
+      <div class="picked" id="${kind}Picked">${summary(state[kind])}</div>`;
+    const drop = document.getElementById(kind + "Drop");
+    const set = picked => { state[kind] = picked; document.getElementById(kind + "Picked").innerHTML = summary(picked); };
+    drop.querySelectorAll("[data-pick]").forEach(a => a.onclick = e => {
+      e.preventDefault(); e.stopPropagation();
+      document.getElementById(kind + (a.dataset.pick === "dir" ? "Dir" : "Files")).click(); });
+    drop.onclick = () => document.getElementById(kind + "Dir").click();
+    document.getElementById(kind + "Dir").onchange = async e => set(await filesFromInput(e.target.files));
+    document.getElementById(kind + "Files").onchange = async e => set(await filesFromInput(e.target.files));
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+    drop.ondragleave = () => drop.classList.remove("over");
+    drop.ondrop = async e => { e.preventDefault(); drop.classList.remove("over"); set(await filesFromDrop([...e.dataTransfer.items])); };
+  };
+  for (const kind of ["code", "tests"]) {
+    document.getElementById(kind + "Seg").onclick = e => {
+      const b = e.target.closest("button"); if (!b) return;
+      state[kind + "Mode"] = b.dataset.m;
+      [...b.parentNode.children].forEach(x => x.classList.toggle("on", x === b)); box(kind);
+    };
+  }
+  box("code");
+
+  document.getElementById("go").onclick = async () => {
+    const btn = document.getElementById("go"), msg = document.getElementById("msg");
+    msg.textContent = "";
+    const body = { issue: document.getElementById("issue").value.trim(), config: document.getElementById("config").value };
+    if (!body.issue) { msg.textContent = "Describe the bug first."; return; }
+    try {
+      btn.disabled = true; btn.textContent = "Uploading…";
+      if (state.codeMode === "path") body.code_path = document.getElementById("codePath").value.trim();
+      else { if (!state.code.length) throw new Error("Choose the code folder."); body.code_files = await encode(state.code); }
+      if (state.testsMode === "path") body.tests_path = document.getElementById("testsPath").value.trim() || null;
+      else if (state.testsMode === "upload" && state.tests.length) body.tests_files = await encode(state.tests);
+      btn.textContent = "Starting…";
+      const { thread_id } = await api("/api/tasks", { method: "POST", body: JSON.stringify(body) });
+      location.hash = "#/task/" + encodeURIComponent(thread_id);
+    } catch (e) { msg.textContent = e.message; btn.disabled = false; btn.textContent = "Fix it"; }
+  };
+}
+
+const STEPS = [["prepare", "Prepare"], ["solve", "Solve"], ["verify", "Verify"], ["human_review", "Review"], ["remember", "Remember"]];
+function stepsHtml(t) {
+  const seen = new Set(t.timeline.map(e => e.node));
+  const lastVerify = [...t.timeline].reverse().find(e => e.node === "verify");
+  return `<div class="steps">` + STEPS.map(([node, label]) => {
+    let c = seen.has(node) ? "done" : "";
+    if (node === "verify" && lastVerify && lastVerify.tone === "warn") { c = "skip"; label = "Verify (no tests)"; }
+    if (node === "verify" && lastVerify && lastVerify.tone === "bad" && t.status === "gave_up") c = "fail";
+    const current = t.current_node === "explain" ? "human_review" : t.current_node;
+    if (t.status === "running" && current === node) c = "now";
+    if (t.status === "needs_review" && node === "human_review") c = "wait";
+    if (node === "solve" && t.attempts > 1) label += ` ×${t.attempts}`;
+    return `<div class="step ${c}">${label}</div>`;
+  }).join("") + `</div>`;
+}
+
+async function viewTask(id) {
+  let t;
+  try { t = await api("/api/tasks/" + encodeURIComponent(id)); }
+  catch (e) { $app.innerHTML = `<div class="banner">${esc(e.message)}</div>`; return; }
+  const keepComment = document.getElementById("comments")?.value || "";
+  const reviewCard = t.status === "needs_review" && t.review_request ? `
+    <div class="card review">
+      <h2>Your review is needed</h2>
+      <p class="hint" style="margin-top:-6px">${t.review_request.tests_passed ? "The tests pass. Check whether the change is what you want." : "No test could check this fix. Read the explanation and the diff, then decide."}</p>
+      <div class="grid2">
+        <div>${explainHtml(t.review_request.explanation)}</div>
+        <div>${diffHtml(t.review_request.patch)}</div>
+      </div>
+      <label class="field" for="comments" style="margin-top:16px">Comments <span class="hint">sent to the agent if you reject</span></label>
+      <textarea id="comments" style="min-height:70px" placeholder="e.g. also handle empty lists">${esc(keepComment)}</textarea>
+      <div class="actions">
+        <button class="btn ok" id="approve">Approve</button>
+        <button class="btn bad" id="reject">Reject &amp; try again</button>
+        <span class="hint">attempt ${t.attempts} · ${money(t.cost_usd)} so far</span><span id="rmsg" class="error"></span>
+      </div>
+    </div>` : "";
+  const resume = t.can_resume ? `<div class="banner">${t.error ? esc(t.error) : "This task stopped before finishing (e.g. the server was restarted)."}
+      <div class="actions" style="margin-top:10px"><button class="btn" id="resume">Resume from the last finished step</button></div></div>` : "";
+  $app.innerHTML = `
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
+      <div><h1>${esc(t.title)}</h1>
+        <div class="meta">${pill(t.status)}<span>${t.attempts} attempt${t.attempts === 1 ? "" : "s"}</span><span>${money(t.cost_usd)}</span>
+          <span>${esc(t.verifiable ? "verified by your tests" : t.verifiable === false ? "no tests: human review" : "")}</span><span>${ago(t.updated_at)}</span></div></div>
+      <a class="link" style="white-space:nowrap" href="/api/tasks/${encodeURIComponent(t.thread_id)}/trajectory" target="_blank" rel="noopener">Full trajectory ↗</a>
+    </div>
+    <div class="card" style="margin-top:16px">${stepsHtml(t)}</div>
+    ${resume}${reviewCard}
+    ${t.memory_note ? `<div class="card"><h2>Remembered for next time</h2><div class="note">${esc(t.memory_note)}</div></div>` : ""}
+    <div class="row">
+      <div class="card"><h2>Timeline</h2><ul class="timeline">${t.timeline.map(e =>
+        `<li><span class="node">${esc(e.node.replace("human_review", "review").replace("remember", "memory"))}</span><span class="t-${e.tone}">${esc(e.text)}</span></li>`).join("")
+        || `<li><span class="node">…</span><span>starting</span></li>`}
+        ${t.status === "running" ? `<li><span class="node">${esc(t.current_node || "")}</span><span class="t-warn">working…</span></li>` : ""}</ul></div>
+      <div class="card"><details open><summary>Issue</summary><pre>${esc(t.issue)}</pre></details></div>
+    </div>
+    ${t.patch && t.status !== "needs_review" ? `<div class="card"><h2>Changes</h2>${diffHtml(t.patch)}</div>` : ""}
+    ${t.explanation && t.status !== "needs_review" ? `<div class="card"><details><summary>AI explanation</summary>${explainHtml(t.explanation)}</details></div>` : ""}`;
+
+  const answer = async approved => {
+    const rmsg = document.getElementById("rmsg");
+    document.getElementById("approve").disabled = document.getElementById("reject").disabled = true;
+    try {
+      await api(`/api/tasks/${encodeURIComponent(id)}/review`, { method: "POST",
+        body: JSON.stringify({ approved, comments: document.getElementById("comments").value }) });
+      document.getElementById("comments").value = "";
+      refreshBadge(); viewTask(id);
+    } catch (e) { rmsg.textContent = e.message; document.getElementById("approve").disabled = document.getElementById("reject").disabled = false; }
+  };
+  if (reviewCard) {
+    document.getElementById("approve").onclick = () => answer(true);
+    document.getElementById("reject").onclick = () => answer(false);
+  }
+  if (t.can_resume) document.getElementById("resume").onclick = async () => {
+    try { await api(`/api/tasks/${encodeURIComponent(id)}/resume`, { method: "POST", body: "{}" }); viewTask(id); }
+    catch (e) { alert(e.message); }
+  };
+  if (t.status === "running") timer = setTimeout(() => viewTask(id), 1500);
+}
+
+async function viewList(onlyReviews) {
+  let tasks;
+  try { tasks = await api("/api/tasks"); } catch (e) { $app.innerHTML = `<div class="banner">${esc(e.message)}</div>`; return; }
+  if (onlyReviews) tasks = tasks.filter(t => t.status === "needs_review");
+  $app.innerHTML = `
+    <h1>${onlyReviews ? "Waiting for your review" : "History"}</h1>
+    <p class="sub">${onlyReviews ? "Fixes no test could check. Approve them, or send them back with comments." : "Every bug you've given the agent. Stored like benchmark runs in results/fresh-&lt;config&gt;/."}</p>
+    <div class="card">${tasks.length ? `<table><thead><tr><th>Status</th><th>Bug</th><th class="num">Attempts</th><th class="num">Cost</th><th class="num">Updated</th></tr></thead><tbody>
+      ${tasks.map(t => `<tr data-id="${esc(t.thread_id)}"><td>${pill(t.status)}</td><td class="title">${esc(t.title)}</td>
+        <td class="num">${t.attempts}</td><td class="num">${money(t.cost_usd)}</td><td class="num">${ago(t.updated_at)}</td></tr>`).join("")}
+      </tbody></table>` : `<div class="empty">${onlyReviews ? "Nothing to review." : "No tasks yet."} <a class="link" href="#/new">Fix a bug →</a></div>`}</div>`;
+  $app.querySelectorAll("tr[data-id]").forEach(tr => tr.onclick = () => location.hash = "#/task/" + encodeURIComponent(tr.dataset.id));
+  timer = setTimeout(() => viewList(onlyReviews), 4000);
+}
+
+async function refreshBadge() {
+  try {
+    const tasks = await api("/api/tasks");
+    const n = tasks.filter(t => t.status === "needs_review").length;
+    document.getElementById("badge").outerHTML = `<span id="badge">${n ? `<span class="badge">${n}</span>` : ""}</span>`;
+  } catch { /* backend down: the banner says so */ }
+}
+
+async function route() {
+  clearTimeout(timer);
+  const [, view, arg] = (location.hash || "#/new").split("/");
+  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("active", a.dataset.nav === (view === "task" ? "history" : view)));
+  if (!health.ok) {
+    $app.innerHTML = `<div class="banner"><b>The workflow database isn't reachable.</b><br>${esc(health.error || "")}<br>Run <code>docker compose up -d</code>, then reload.</div>`;
+    return;
+  }
+  if (view === "task" && arg) return viewTask(decodeURIComponent(arg));
+  if (view === "reviews") return viewList(true);
+  if (view === "history") return viewList(false);
+  viewNew();
+}
+
+(async () => {
+  try { health = await api("/api/health"); } catch (e) { health = { ok: false, error: e.message, configs: [] }; }
+  window.addEventListener("hashchange", route);
+  route(); refreshBadge(); setInterval(refreshBadge, 5000);
+})();
+</script>
+</body>
+</html>
