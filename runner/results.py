@@ -34,7 +34,7 @@ JobKey = tuple[str, int]  # (instance_id, trial)
 
 
 class ResultRow(BaseModel):
-    """One task-trial (CLAUDE.md results schema + a few runner fields)."""
+    """One task-trial (the results schema + a few runner fields)."""
 
     run_id: str
     config: str

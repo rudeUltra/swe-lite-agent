@@ -34,7 +34,7 @@ requires = ["uv_build>=0.13.7,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-# Flat layout: several top-level packages at the repo root (see CLAUDE.md "Repo layout").
+# Flat layout: several top-level packages at the repo root (see "Project layout" in README.md).
 module-root = ""
 module-name = ["agent", "tools", "env", "tasks", "runner", "grading", "analysis", "rag"]
 

@@ -25,3 +25,6 @@ predictions*.jsonl
 
 # User-given fresh tasks (their code stays local)
 tasks/fresh/
+
+# Private project notes for the AI assistant (not published)
+CLAUDE.md

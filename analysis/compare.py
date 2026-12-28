@@ -1,7 +1,7 @@
 """The results table: one row per run, each compared with its parent config (the ladder).
 
-Each config names its `parent` and must differ from it in exactly ONE setting
-(CLAUDE.md rule 1); `config_changes` computes that difference and the table prints it.
+Each config names its `parent` and must differ from it in exactly ONE setting (ground rule:
+one change per experiment); `config_changes` computes that difference and the table prints it.
 """
 
 from pathlib import Path

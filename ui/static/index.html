@@ -365,7 +365,7 @@ async function viewTask(id) {
     </div>
     <div class="card" style="margin-top:16px">${stepsHtml(t)}</div>
     ${resume}${reviewCard}
-    ${t.memory_note ? `<div class="card"><h2>Remembered for next time</h2><div class="note">${esc(t.memory_note)}</div></div>` : ""}
+    ${t.memory_note ? `<div class="card"><h2>Remembered for next time</h2><div class="note">${t.memory_note.split("\n").map(inline).join("<br>")}</div></div>` : ""}
     <div class="row">
       <div class="card"><h2>Timeline</h2><ul class="timeline">${t.timeline.map(e =>
         `<li><span class="node">${esc(e.node.replace("human_review", "review").replace("remember", "memory"))}</span><span class="t-${e.tone}">${esc(e.text)}</span></li>`).join("")

@@ -1,8 +1,8 @@
 """Turn a run's rows into the numbers that go in the results table.
 
 Resolve rate is computed per trial, then reported as mean ± sample std across trials
-(CLAUDE.md rule 6). Jobs lost to infrastructure (env_error) are excluded from every rate,
-and the report says how many were excluded.
+(ground rule: report variance). Jobs lost to infrastructure (env_error) are excluded from
+every rate, and the report says how many were excluded.
 """
 
 import statistics

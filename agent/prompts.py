@@ -1,5 +1,5 @@
 """Prompts for the single agent. Only the issue text reaches the model: no test names,
-no hidden tests, no gold patch (CLAUDE.md rule 4).
+no hidden tests, no gold patch (ground rule: hidden tests stay hidden).
 
 The system prompt is tool-neutral: it names whichever tools the config enables and adds
 bash notes only when bash is one of them. How to use a tool lives in the tool's own
